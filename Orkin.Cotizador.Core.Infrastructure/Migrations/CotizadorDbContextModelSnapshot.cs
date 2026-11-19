@@ -4148,6 +4148,79 @@ namespace Orkin.Cotizador.Core.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.RequisaDesbloqueoToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("Id");
+
+                    b.Property<string>("ConsumidoPor")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("ConsumidoPor");
+
+                    b.Property<DateTime?>("ConsumidoUtc")
+                        .HasColumnType("datetime2(3)")
+                        .HasColumnName("ConsumidoUtc");
+
+                    b.Property<string>("CreadoPor")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("CreadoPor");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("datetime2(3)")
+                        .HasColumnName("CreadoUtc");
+
+                    b.Property<DateTime>("ExpiraUtc")
+                        .HasColumnType("datetime2(3)")
+                        .HasColumnName("ExpiraUtc");
+
+                    b.Property<int>("Intentos")
+                        .HasColumnType("int")
+                        .HasColumnName("Intentos");
+
+                    b.Property<string>("RequisaNumero")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("RequisaNumero");
+
+                    b.Property<string>("RevocadoPor")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("RevocadoPor");
+
+                    b.Property<DateTime?>("RevocadoUtc")
+                        .HasColumnType("datetime2(3)")
+                        .HasColumnName("RevocadoUtc");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("RowVersion");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .HasColumnName("TokenHash")
+                        .IsFixedLength();
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_RequisaDesbloqueoToken_Hash");
+
+                    b.HasIndex("RequisaNumero", "ConsumidoUtc", "ExpiraUtc")
+                        .HasDatabaseName("IX_RequisaDesbloqueoToken_Vigentes");
+
+                    b.ToTable("RequisaDesbloqueoToken", "dbo");
+                });
+
             modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.RequisaDetalle", b =>
                 {
                     b.Property<string>("RequisaNumero")
@@ -4226,6 +4299,38 @@ namespace Orkin.Cotizador.Core.Infrastructure.Migrations
                         {
                             t.ExcludeFromMigrations();
                         });
+                });
+
+            modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.RequisaEstado", b =>
+                {
+                    b.Property<string>("RequisaNumero")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("RequisaNumero");
+
+                    b.Property<bool>("Desbloqueada")
+                        .HasColumnType("bit")
+                        .HasColumnName("Desbloqueada");
+
+                    b.Property<string>("DesbloqueadaPor")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("DesbloqueadaPor");
+
+                    b.Property<DateTime?>("DesbloqueadaUtc")
+                        .HasColumnType("datetime2(3)")
+                        .HasColumnName("DesbloqueadaUtc");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("RowVersion");
+
+                    b.HasKey("RequisaNumero");
+
+                    b.ToTable("RequisaEstado", "dbo");
                 });
 
             modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.RequisaTecnico", b =>

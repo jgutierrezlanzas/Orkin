@@ -17,7 +17,19 @@ public sealed class RequisaModel
     public DateOnly? FechaOrden { get; set; }
     public string? Instrucciones { get; set; }
     public string? RequisaPendiente { get; set; }
+
+    /// <summary>ESTADO del ERP (GE/AP/AN). No cambia al desbloquear.</summary>
     public string? Estado { get; set; }
+
+    /// <summary>Estado calculado por el servicio: GENERADA, BLOQUEADA o DESBLOQUEADA.</summary>
+    public string EstadoBloqueo { get; set; } = "GENERADA";
+    public bool Aprobada { get; set; }
+    public bool Desbloqueada { get; set; }
+    public DateTime? DesbloqueadaUtc { get; set; }
+    public string? DesbloqueadaPor { get; set; }
+
+    public bool Bloqueada => Aprobada && !Desbloqueada;
+
     public DateOnly? FechaCreacion { get; set; }
     public string? UsuarioCreacion { get; set; }
 
@@ -57,4 +69,22 @@ public sealed class RequisaTecnicoModel
     public string CodigoTecnico { get; set; } = string.Empty;
     public string Iniciales { get; set; } = string.Empty;
     public string? NombreTecnico { get; set; }
+}
+
+public sealed class RequisaEstadoModel
+{
+    public string Estado { get; set; } = string.Empty;
+    public bool Aprobada { get; set; }
+    public bool Desbloqueada { get; set; }
+    public DateTime? DesbloqueadaUtc { get; set; }
+    public string? DesbloqueadaPor { get; set; }
+
+    public bool Bloqueada => Aprobada && !Desbloqueada;
+}
+
+public sealed class AutorizarDesbloqueoRequisaModel
+{
+    public Guid Id { get; set; }
+    public string Token { get; set; } = string.Empty;
+    public DateTime ExpiraUtc { get; set; }
 }

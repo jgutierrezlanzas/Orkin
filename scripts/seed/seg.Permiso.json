@@ -44,7 +44,7 @@
     { "Codigo": "OT.IMPRIMIR", "Nombre": "Imprimir órdenes de trabajo", "Descripcion": "Generar el PDF de la orden y su requisa desde la API.", "ModuloId": "OT", "Orden": 5 },
 
     { "Codigo": "REQUISAS.VER", "Nombre": "Ver requisas", "Descripcion": "Ver el listado y el detalle de las requisas generadas desde una orden.", "ModuloId": "REQUISAS", "Orden": 1 },
-    { "Codigo": "REQUISAS.EDITAR", "Nombre": "Editar requisas", "Descripcion": "Nueva desde orden y edicion de cabecera, lineas y tecnicos solo mientras la requisa esta en GE.", "ModuloId": "REQUISAS", "Orden": 2 },
+    { "Codigo": "REQUISAS.EDITAR", "Nombre": "Editar requisas", "Descripcion": "Nueva desde orden y edicion de cabecera, lineas y tecnicos en GE; tambien consume el token que permite editar una requisa aprobada.", "ModuloId": "REQUISAS", "Orden": 2 },
     { "Codigo": "REQUISAS.ANULAR", "Nombre": "Anular requisas", "Descripcion": "Invoca SINCO_ANULAR_ORDENES_DE_TRABAJO desde la orden relacionada.", "ModuloId": "REQUISAS", "Orden": 3 },
     { "Codigo": "REQUISAS.IMPRIMIR", "Nombre": "Imprimir requisas", "Descripcion": "Generar el PDF de la requisa desde la API con el SP legacy.", "ModuloId": "REQUISAS", "Orden": 4 },
     { "Codigo": "REQUISAS.DESBLOQUEAR", "Nombre": "Autorizar desbloqueo de requisas", "Descripcion": "Genera el token de un solo uso para editar una requisa aprobada; se usa en el Bloque C.", "ModuloId": "REQUISAS", "Orden": 5 },

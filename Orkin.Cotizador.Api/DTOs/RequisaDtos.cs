@@ -18,7 +18,9 @@ public sealed record RequisaResumenResponse(
     string? Bodega,
     string? Instrucciones,
     int Lineas,
-    int Tecnicos);
+    int Tecnicos,
+    string EstadoBloqueo,
+    bool Desbloqueada);
 
 public sealed record RequisaLineaResponse(
     int Consecutivo,
@@ -53,6 +55,11 @@ public sealed record RequisaResponse(
     string? Instrucciones,
     string? RequisaPendiente,
     string? Estado,
+    string EstadoBloqueo,
+    bool Aprobada,
+    bool Desbloqueada,
+    DateTime? DesbloqueadaUtc,
+    string? DesbloqueadaPor,
     DateOnly? FechaCreacion,
     string? UsuarioCreacion,
     string? Bodega,
@@ -90,3 +97,19 @@ public sealed record RequisaGuardarRequest(
     string? Bodega,
     IReadOnlyList<RequisaLineaRequest> Lineas,
     IReadOnlyList<RequisaTecnicoRequest> Tecnicos);
+
+/// <summary>Estado de bloqueo calculado por el servicio (Bloque C).</summary>
+public sealed record RequisaEstadoResponse(
+    string Estado,
+    bool Aprobada,
+    bool Desbloqueada,
+    DateTime? DesbloqueadaUtc,
+    string? DesbloqueadaPor);
+
+/// <summary>El token claro se entrega aquí y no vuelve a aparecer: solo se guarda su hash.</summary>
+public sealed record AutorizarDesbloqueoRequisaResponse(
+    Guid Id,
+    string Token,
+    DateTime ExpiraUtc);
+
+public sealed record DesbloquearRequisaRequest(string Token);

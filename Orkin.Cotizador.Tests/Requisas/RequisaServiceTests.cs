@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using Orkin.Cotizador.Core.Application.Ordenes;
 using Orkin.Cotizador.Core.Application.Requisas;
 using Orkin.Cotizador.Core.Application.Visitas;
+using Orkin.Cotizador.Core.Domain.Catalogos;
+using Orkin.Cotizador.Core.Domain.Comun;
 using Orkin.Cotizador.Core.Domain.Entidades;
 using Orkin.Cotizador.Core.Infrastructure.Persistence;
 
@@ -20,6 +22,15 @@ public sealed class RequisaServiceTests
     private const string YaAnulada = "!!! ATENCION !!! ESTA ORDEN DE TRABAJO YA ESTA ANULADA";
     private const string AnularAprobada =
         "!!! ATENCION !!! ESTA ORDEN DE TRABAJO ESTA APROBADA NO SE PUEDE ANULAR";
+
+    private sealed class UsuarioPrueba : IContextoUsuario
+    {
+        public Guid? UsuarioId => Guid.NewGuid();
+        public string? NombreUsuario => "AZAPATA";
+        public string? Ip => null;
+        public string? Agente => null;
+        public string? TraceId => null;
+    }
 
     private sealed class GeneradorFalso : IGeneradorOrdenTrabajo
     {
@@ -42,7 +53,10 @@ public sealed class RequisaServiceTests
     }
 
     private static RequisaService Servicio(Laboratorio laboratorio)
-        => new(laboratorio.Contexto, new OrdenTrabajoService(laboratorio.Contexto, new GeneradorFalso()));
+        => new(
+            laboratorio.Contexto,
+            new OrdenTrabajoService(laboratorio.Contexto, new GeneradorFalso()),
+            new UsuarioPrueba());
 
     private static Requisa Cabecera(
         string numero, string? orden, string cliente, string locacion, string estado, DateOnly fecha) => new()
@@ -130,6 +144,13 @@ public sealed class RequisaServiceTests
             {
                 RequisaNumero = "0000003", Consecutivo = 1, CodigoTecnico = "T001", Iniciales = "JP"
             });
+        // El servicio resuelve el tinyint de la acción por Codigo antes de escribir la bitácora.
+        contexto.AccionAuditoriaCatalogo.AddRange(
+            new AccionAuditoriaCatalogo
+            {
+                Codigo = "DESBLOQUEO_AUTORIZADO", Nombre = "Desbloqueo autorizado", Orden = 13
+            },
+            new AccionAuditoriaCatalogo { Codigo = "DESBLOQUEADO", Nombre = "Desbloqueado", Orden = 14 });
         contexto.SaveChanges();
     }
 
@@ -327,5 +348,155 @@ public sealed class RequisaServiceTests
         var anulaAnulada = await Assert.ThrowsAsync<InvalidOperationException>(
             () => servicio.AnularAsync("0000003"));
         Assert.Equal(YaAnulada, anulaAnulada.Message);
+    }
+
+    // ── Bloque C: desbloqueo autorizado de requisas ────────────────────────────────
+
+    [Fact]
+    public async Task Listar_EstadoCalculado_DistingueGeneradaAprobadaYAnulada()
+    {
+        await using var laboratorio = new Laboratorio();
+        Sembrar(laboratorio);
+
+        var filas = await Servicio(laboratorio).ListarAsync();
+
+        Assert.Equal("GENERADA", filas.Single(r => r.Cabecera.RequisaNumero == "0000001").Estado.Estado);
+        Assert.Equal("BLOQUEADA", filas.Single(r => r.Cabecera.RequisaNumero == "0000002").Estado.Estado);
+        Assert.Equal("ANULADA", filas.Single(r => r.Cabecera.RequisaNumero == "0000003").Estado.Estado);
+    }
+
+    [Fact]
+    public async Task AutorizarDesbloqueo_EnGE_LanzaError()
+    {
+        await using var laboratorio = new Laboratorio();
+        Sembrar(laboratorio);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Servicio(laboratorio).AutorizarDesbloqueoAsync("0000001"));
+
+        Assert.Contains("todavía no fue aprobada", ex.Message);
+        Assert.Empty(await laboratorio.Contexto.RequisaDesbloqueoToken.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Desbloquear_ConTokenDeSeisDigitos_PermiteEditarLaRequisaAprobada()
+    {
+        await using var laboratorio = new Laboratorio();
+        Sembrar(laboratorio);
+        var servicio = Servicio(laboratorio);
+        const string numero = "0000002";
+
+        var autorizado = await servicio.AutorizarDesbloqueoAsync(numero);
+
+        Assert.Equal(6, autorizado.Token.Length);
+        Assert.All(autorizado.Token, digito => Assert.True(char.IsAsciiDigit(digito)));
+        Assert.True(autorizado.ExpiraUtc > DateTime.UtcNow);
+        Assert.True(autorizado.ExpiraUtc <= DateTime.UtcNow.AddMinutes(10));
+
+        var desbloqueada = await servicio.DesbloquearAsync(numero, autorizado.Token);
+        Assert.True(desbloqueada.Desbloqueada);
+        Assert.False(desbloqueada.Bloqueada);
+        Assert.Equal("DESBLOQUEADA", desbloqueada.Estado);
+
+        // El ERP sigue mandando: el desbloqueo es propio y no cambia el ESTADO legacy.
+        Assert.Equal("AP", (await laboratorio.Contexto.Requisa
+            .SingleAsync(r => r.RequisaNumero == numero)).Estado);
+
+        var detalle = await servicio.ObtenerAsync(numero);
+        Assert.True(detalle!.Estado.Desbloqueada);
+        Assert.True((await servicio.ListarAsync()).Single(r => r.Cabecera.RequisaNumero == numero).Estado.Desbloqueada);
+
+        // El token se consumió: no sirve una segunda vez.
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.DesbloquearAsync(numero, autorizado.Token));
+
+        var editada = await servicio.ActualizarAsync(numero, DatosValidos() with
+        {
+            Cliente = "000099",
+            Locacion = "L0002",
+            Instrucciones = "Editada con token"
+        });
+        Assert.Equal("Editada con token", editada.Cabecera.Instrucciones);
+        Assert.Equal("AP", editada.Cabecera.Estado);
+
+        var registros = await laboratorio.Contexto.RegistroAuditoria.ToListAsync();
+        var entidadId = GuidParaRequisa(numero);
+        Assert.Contains(registros, r => r.Motivo!.Contains("Autorizado el desbloqueo") &&
+                                        r.EntidadId == entidadId &&
+                                        r.NombreUsuario == "AZAPATA");
+        Assert.Contains(registros, r => r.Motivo!.Contains("Token de desbloqueo consumido") &&
+                                        r.EntidadId == entidadId);
+    }
+
+    [Fact]
+    public async Task Desbloquear_TokenEquivocadoCuentaIntentosYSeRevocaAlQuinto()
+    {
+        await using var laboratorio = new Laboratorio();
+        Sembrar(laboratorio);
+        var servicio = Servicio(laboratorio);
+        const string numero = "0000002";
+        var autorizado = await servicio.AutorizarDesbloqueoAsync(numero);
+        var incorrecto = autorizado.Token == "000000" ? "000001" : "000000";
+
+        for (var intento = 0; intento < 4; intento++)
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => servicio.DesbloquearAsync(numero, incorrecto));
+            Assert.Contains("intentos", error.Message);
+        }
+
+        var quinto = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.DesbloquearAsync(numero, incorrecto));
+        Assert.Equal("Demasiados intentos fallidos; solicite un token nuevo.", quinto.Message);
+
+        var fila = await laboratorio.Contexto.RequisaDesbloqueoToken.SingleAsync();
+        Assert.Equal(5, fila.Intentos);
+        Assert.NotNull(fila.RevocadoUtc);
+        Assert.Equal("LIMITE_INTENTOS", fila.RevocadoPor);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.DesbloquearAsync(numero, autorizado.Token));
+    }
+
+    [Fact]
+    public async Task Desbloquear_TokenVencido_LanzaError()
+    {
+        await using var laboratorio = new Laboratorio();
+        Sembrar(laboratorio);
+        var servicio = Servicio(laboratorio);
+        const string numero = "0000002";
+        var autorizado = await servicio.AutorizarDesbloqueoAsync(numero);
+
+        var fila = await laboratorio.Contexto.RequisaDesbloqueoToken.SingleAsync();
+        fila.ExpiraUtc = DateTime.UtcNow.AddMinutes(-1);
+        await laboratorio.Contexto.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.DesbloquearAsync(numero, autorizado.Token));
+        Assert.Equal("Ese token venció; solicite uno nuevo.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Actualizar_EnANSigueBloqueadaAunqueQuedeUnFlagDeDesbloqueo()
+    {
+        await using var laboratorio = new Laboratorio();
+        Sembrar(laboratorio);
+        laboratorio.Contexto.RequisaEstado.Add(new RequisaEstado
+        {
+            RequisaNumero = "0000001", Desbloqueada = true, DesbloqueadaUtc = DateTime.UtcNow
+        });
+        laboratorio.Contexto.Requisa.First(r => r.RequisaNumero == "0000001").Estado = "AN";
+        await laboratorio.Contexto.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Servicio(laboratorio).ActualizarAsync("0000001", DatosValidos()));
+
+        Assert.Equal(MensajeAprobada, ex.Message);
+    }
+
+    private static Guid GuidParaRequisa(string numero)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes("REQUISA:" + numero));
+        return new Guid(hash.AsSpan(0, 16));
     }
 }

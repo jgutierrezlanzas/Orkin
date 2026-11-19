@@ -1,5 +1,11 @@
+using System.Security.Cryptography;
+using System.Text;
+
 using Microsoft.EntityFrameworkCore;
+using Orkin.Cotizador.Core.Application.Comun;
 using Orkin.Cotizador.Core.Application.Ordenes;
+using Orkin.Cotizador.Core.Domain.Catalogos;
+using Orkin.Cotizador.Core.Domain.Comun;
 using Orkin.Cotizador.Core.Domain.Entidades;
 using Orkin.Cotizador.Core.Infrastructure.Persistence;
 
@@ -12,7 +18,8 @@ public sealed record RequisaResumen(
     string? LocacionNombre,
     string? Bodega,
     int Lineas,
-    int Tecnicos);
+    int Tecnicos,
+    RequisaEstadoInfo Estado);
 
 /// <summary>Requisa completa sobre las tres tablas originales.</summary>
 public sealed record RequisaCompleta(
@@ -22,7 +29,38 @@ public sealed record RequisaCompleta(
     string? ClienteNombre,
     string? LocacionNombre,
     string? Bodega,
-    IReadOnlyDictionary<string, string> NombresTecnico);
+    IReadOnlyDictionary<string, string> NombresTecnico,
+    RequisaEstadoInfo Estado);
+
+/// <summary>
+/// Estado calculado de una requisa. No existe <c>REQUISAS.APROBAR</c>: <c>Aprobada</c> se deriva
+/// del <c>ESTADO = AP</c> que pone el legacy al generar la requisa. <c>Desbloqueada</c> sí se guarda
+/// en tabla propia, y <c>Bloqueada</c> es solo la combinación de ambos.
+/// </summary>
+public sealed record RequisaEstadoInfo(
+    string? EstadoLegacy,
+    bool Desbloqueada,
+    DateTime? DesbloqueadaUtc,
+    string? DesbloqueadaPor)
+{
+    private const string CodigoAprobada = "AP";
+    private const string CodigoAnulada = "AN";
+
+    public static RequisaEstadoInfo Nuevo(string? estadoLegacy) => new(estadoLegacy, false, null, null);
+
+    public bool Aprobada => EstadoLegacy == CodigoAprobada;
+
+    public bool Anulada => EstadoLegacy == CodigoAnulada;
+
+    public bool Bloqueada => Aprobada && !Desbloqueada;
+
+    public string Estado => Anulada
+        ? "ANULADA"
+        : Desbloqueada ? "DESBLOQUEADA" : Aprobada ? "BLOQUEADA" : "GENERADA";
+}
+
+/// <summary>Resultado de autorizar un desbloqueo. El token claro se entrega una sola vez.</summary>
+public sealed record RequisaDesbloqueoAutorizado(Guid Id, string Token, DateTime ExpiraUtc);
 
 /// <summary>Datos editables. La clave, el consecutivo y los importes calculados los resuelve el
 /// servicio, igual que el WinForms: el formulario nunca elige <c>CONSECUTIVO</c>, <c>SOBFAL</c>
@@ -49,17 +87,28 @@ public sealed class RequisaService
 {
     private const string ActivoCorto = "S";
     private const string ActivoSi = "SI";
-    private const string Generada = "GE";
     private const string Aprobada = "AP";
     private const string Anulada = "AN";
 
+    // Códigos de dbo.AccionAuditoriaCatalogo: la semilla es la fuente de verdad.
+    private const string AccionDesbloqueoAutorizado = "DESBLOQUEO_AUTORIZADO";
+    private const string AccionDesbloqueado = "DESBLOQUEADO";
+
+    private static readonly TimeSpan VigenciaToken = TokenDesbloqueo.Vigencia;
+    private const int MaxIntentosToken = TokenDesbloqueo.MaxIntentos;
+
     private readonly CotizadorDbContext _contexto;
     private readonly OrdenTrabajoService _ordenes;
+    private readonly IContextoUsuario _usuario;
 
-    public RequisaService(CotizadorDbContext contexto, OrdenTrabajoService ordenes)
+    public RequisaService(
+        CotizadorDbContext contexto,
+        OrdenTrabajoService ordenes,
+        IContextoUsuario? usuario = null)
     {
         _contexto = contexto;
         _ordenes = ordenes;
+        _usuario = usuario ?? new ContextoUsuarioSistema();
     }
 
     // ── Lectura ───────────────────────────────────────────────────────────────────
@@ -126,6 +175,7 @@ public sealed class RequisaService
 
         var lineas = await ResumenLineasAsync(min, max, cancellationToken);
         var tecnicos = await ConteoTecnicosAsync(min, max, cancellationToken);
+        var estados = await EstadosRangoAsync(min, max, cabeceras, cancellationToken);
         var nombresCliente = await NombresClienteAsync(cabeceras.Select(r => r.Cliente), cancellationToken);
         var nombresLocacion = await NombresLocacionAsync(cabeceras, cancellationToken);
 
@@ -138,7 +188,8 @@ public sealed class RequisaService
                 nombresLocacion.GetValueOrDefault((r.Cliente, r.Locacion)),
                 resumenLineas?.Bodega,
                 resumenLineas?.Total ?? 0,
-                tecnicos.GetValueOrDefault(r.RequisaNumero));
+                tecnicos.GetValueOrDefault(r.RequisaNumero),
+                estados.GetValueOrDefault(r.RequisaNumero) ?? RequisaEstadoInfo.Nuevo(r.Estado));
         }).ToList();
     }
 
@@ -167,6 +218,8 @@ public sealed class RequisaService
         var nombresLocacion = await NombresLocacionAsync([cabecera], cancellationToken);
         var nombresTecnico = await NombresTecnicoAsync(
             tecnicos.Select(t => t.CodigoTecnico), cancellationToken);
+        var estado = await EstadoAsync(numero, cancellationToken)
+            ?? RequisaEstadoInfo.Nuevo(cabecera.Estado);
 
         return new RequisaCompleta(
             cabecera,
@@ -175,7 +228,8 @@ public sealed class RequisaService
             cabecera.Cliente is null ? null : nombresCliente.GetValueOrDefault(cabecera.Cliente.Trim()),
             nombresLocacion.GetValueOrDefault((cabecera.Cliente, cabecera.Locacion)),
             lineas.FirstOrDefault()?.Bodega,
-            nombresTecnico);
+            nombresTecnico,
+            estado);
     }
 
     // ── Escritura ─────────────────────────────────────────────────────────────────
@@ -205,7 +259,9 @@ public sealed class RequisaService
             .FirstOrDefaultAsync(r => r.RequisaNumero == numero, cancellationToken)
             ?? throw new KeyNotFoundException($"No existe la requisa {numero}.");
 
-        ValidarEditable(cabecera.Estado);
+        var estado = await EstadoAsync(numero, cancellationToken)
+            ?? RequisaEstadoInfo.Nuevo(cabecera.Estado);
+        ValidarEditable(cabecera.Estado, estado.Desbloqueada);
         await ValidarAsync(datos, cancellationToken);
 
         cabecera.Cliente = Limite(datos.Cliente, 20);
@@ -245,17 +301,268 @@ public sealed class RequisaService
             cancellationToken);
     }
 
+    // ── Desbloqueo autorizado (Bloque C) ───────────────────────────────────────────
+
+    /// <summary>
+    /// Emite un token de un solo uso para editar una requisa que el legacy aprobó (<c>AP</c>).
+    /// Quien lo genera tiene <c>REQUISAS.DESBLOQUEAR</c>; quien lo consume necesita
+    /// <c>REQUISAS.EDITAR</c>. No existe <c>REQUISAS.APROBAR</c>: la aprobación es del legacy.
+    /// </summary>
+    public async Task<RequisaDesbloqueoAutorizado> AutorizarDesbloqueoAsync(
+        string numero,
+        CancellationToken cancellationToken = default)
+    {
+        var cabecera = await RequerirRequisaAsync(numero, cancellationToken);
+        var estado = await EstadoAsync(numero, cancellationToken)
+            ?? RequisaEstadoInfo.Nuevo(cabecera.Estado);
+
+        if (!estado.Aprobada)
+        {
+            throw new InvalidOperationException(
+                "La requisa todavía no fue aprobada por el legacy; no hay nada que desbloquear.");
+        }
+
+        if (estado.Desbloqueada)
+        {
+            throw new InvalidOperationException(
+                "La requisa ya está desbloqueada; no se necesita un token nuevo.");
+        }
+
+        var ahora = DateTime.UtcNow;
+        await RevocarTokensAsync(numero, ahora, cancellationToken);
+
+        var token = TokenDesbloqueo.Generar();
+        var fila = new RequisaDesbloqueoToken
+        {
+            Id = Guid.NewGuid(),
+            RequisaNumero = numero,
+            TokenHash = TokenDesbloqueo.Huella(token),
+            CreadoUtc = ahora,
+            ExpiraUtc = ahora.Add(VigenciaToken),
+            CreadoPor = UsuarioCreacion()
+        };
+        _contexto.RequisaDesbloqueoToken.Add(fila);
+
+        await RegistrarAuditoriaAsync(
+            AccionDesbloqueoAutorizado,
+            numero,
+            "Autorizado el desbloqueo de la requisa; token de un solo uso.",
+            ahora,
+            cancellationToken);
+
+        await _contexto.SaveChangesAsync(cancellationToken);
+        return new RequisaDesbloqueoAutorizado(fila.Id, token, fila.ExpiraUtc);
+    }
+
+    /// <summary>
+    /// Consume el token y permite editar la requisa aprobada. No cambia el <c>ESTADO</c> legacy:
+    /// sigue en <c>AP</c>. El desbloqueo queda grabado hasta que el legacy vuelva a aprobarla, igual
+    /// que en plantillas, donde solo otra aprobación vuelve a enllavar.
+    /// </summary>
+    public async Task<RequisaEstadoInfo> DesbloquearAsync(
+        string numero,
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new InvalidOperationException("El token de desbloqueo es obligatorio.");
+        }
+
+        var cabecera = await RequerirRequisaAsync(numero, cancellationToken);
+        var ahora = DateTime.UtcNow;
+
+        // Se busca el token vigente de la requisa, no por hash: así se puede contar un intento
+        // fallido. Al emitir uno nuevo se revocan los anteriores, así que hay a lo sumo uno.
+        var fila = await _contexto.RequisaDesbloqueoToken
+            .Where(t => t.RequisaNumero == numero && t.ConsumidoUtc == null && t.RevocadoUtc == null)
+            .OrderByDescending(t => t.CreadoUtc)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException(
+                "No hay un token vigente para esta requisa; solicite uno nuevo.");
+
+        if (fila.ExpiraUtc <= ahora)
+        {
+            throw new InvalidOperationException("Ese token venció; solicite uno nuevo.");
+        }
+
+        if (!TokenDesbloqueo.Coincide(token, fila.TokenHash))
+        {
+            fila.Intentos++;
+            if (fila.Intentos >= MaxIntentosToken)
+            {
+                fila.RevocadoUtc = ahora;
+                fila.RevocadoPor = "LIMITE_INTENTOS";
+            }
+
+            await _contexto.SaveChangesAsync(cancellationToken);
+            throw new InvalidOperationException(
+                fila.Intentos >= MaxIntentosToken
+                    ? "Demasiados intentos fallidos; solicite un token nuevo."
+                    : $"Token incorrecto. Le quedan {MaxIntentosToken - fila.Intentos} intentos.");
+        }
+
+        var estado = await EstadoAsync(numero, cancellationToken)
+            ?? RequisaEstadoInfo.Nuevo(cabecera.Estado);
+        if (!estado.Aprobada)
+        {
+            throw new InvalidOperationException("La requisa no está aprobada.");
+        }
+
+        if (estado.Desbloqueada)
+        {
+            throw new InvalidOperationException("La requisa ya está desbloqueada.");
+        }
+
+        var filaEstado = await _contexto.RequisaEstado
+            .FirstOrDefaultAsync(e => e.RequisaNumero == numero, cancellationToken);
+
+        if (filaEstado is null)
+        {
+            filaEstado = new RequisaEstado { RequisaNumero = numero };
+            _contexto.RequisaEstado.Add(filaEstado);
+        }
+
+        fila.ConsumidoUtc = ahora;
+        fila.ConsumidoPor = UsuarioCreacion();
+        filaEstado.Desbloqueada = true;
+        filaEstado.DesbloqueadaUtc = ahora;
+        filaEstado.DesbloqueadaPor = UsuarioCreacion();
+
+        await RegistrarAuditoriaAsync(
+            AccionDesbloqueado,
+            numero,
+            "Token de desbloqueo consumido; la requisa aprobada vuelve a ser editable.",
+            ahora,
+            cancellationToken);
+
+        await _contexto.SaveChangesAsync(cancellationToken);
+        return AInfo(filaEstado, cabecera.Estado);
+    }
+
+    // ── Internos del desbloqueo ─────────────────────────────────────────────────────
+
+    private async Task<Requisa> RequerirRequisaAsync(
+        string numero,
+        CancellationToken cancellationToken)
+        => await _contexto.Requisa.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.RequisaNumero == numero, cancellationToken)
+           ?? throw new KeyNotFoundException($"No existe la requisa {numero}.");
+
+    private async Task<RequisaEstadoInfo?> EstadoAsync(
+        string numero,
+        CancellationToken cancellationToken)
+    {
+        var estado = await _contexto.RequisaEstado.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.RequisaNumero == numero, cancellationToken);
+        return estado is null ? null : AInfo(estado, null);
+    }
+
+    /// <summary>Rango en SQL y estados legados en memoria: evita un IN con cientos de números.</summary>
+    private async Task<IReadOnlyDictionary<string, RequisaEstadoInfo>> EstadosRangoAsync(
+        string min,
+        string max,
+        IEnumerable<Requisa> cabeceras,
+        CancellationToken cancellationToken)
+    {
+        var legado = cabeceras.ToDictionary(r => r.RequisaNumero, r => r.Estado);
+        var filas = await _contexto.RequisaEstado.AsNoTracking()
+            .Where(e => string.Compare(e.RequisaNumero, min) >= 0 &&
+                        string.Compare(e.RequisaNumero, max) <= 0)
+            .ToListAsync(cancellationToken);
+
+        var estados = filas.ToDictionary(
+            e => e.RequisaNumero,
+            e => AInfo(e, legado.GetValueOrDefault(e.RequisaNumero)));
+
+        foreach (var (numero, estado) in legado)
+        {
+            estados.TryAdd(numero, RequisaEstadoInfo.Nuevo(estado));
+        }
+
+        return estados;
+    }
+
+    private static RequisaEstadoInfo AInfo(RequisaEstado e, string? estadoLegacy) => new(
+        estadoLegacy,
+        e.Desbloqueada,
+        e.DesbloqueadaUtc,
+        e.DesbloqueadaPor);
+
+    private async Task RevocarTokensAsync(
+        string numero,
+        DateTime ahora,
+        CancellationToken cancellationToken)
+    {
+        var vigentes = await _contexto.RequisaDesbloqueoToken
+            .Where(t => t.RequisaNumero == numero && t.ConsumidoUtc == null && t.RevocadoUtc == null)
+            .ToListAsync(cancellationToken);
+
+        foreach (var token in vigentes)
+        {
+            token.RevocadoUtc = ahora;
+            token.RevocadoPor = UsuarioCreacion();
+        }
+    }
+
+    /// <summary>
+    /// Escribe la intención en <c>aud.RegistroAuditoria</c>. El interceptor no audita
+    /// <c>RequisaEstado</c> por <c>EntityState</c>, así que este es el único relato del hecho.
+    /// </summary>
+    private async Task RegistrarAuditoriaAsync(
+        string codigoAccion,
+        string numero,
+        string motivo,
+        DateTime ahora,
+        CancellationToken cancellationToken)
+    {
+        var accion = await _contexto.AccionAuditoriaCatalogo
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Codigo == codigoAccion, cancellationToken)
+            ?? throw new CatalogoNoResueltoException(nameof(AccionAuditoriaCatalogo), codigoAccion);
+
+        _contexto.RegistroAuditoria.Add(new RegistroAuditoria
+        {
+            Entidad = nameof(Requisa),
+            EntidadId = GuidParaRequisa(numero),
+            AccionId = accion.Id,
+            UsuarioId = _usuario.UsuarioId,
+            NombreUsuario = _usuario.NombreUsuario,
+            FechaUtc = ahora,
+            Ip = _usuario.Ip,
+            Agente = _usuario.Agente is { Length: > 300 } agente ? agente[..300] : _usuario.Agente,
+            TraceId = _usuario.TraceId is { Length: > 64 } traza ? traza[..64] : _usuario.TraceId,
+            Motivo = motivo
+        });
+    }
+
+    /// <summary>La bitácora exige un <c>Guid</c> y la requisa tiene clave <c>string</c>.</summary>
+    private static Guid GuidParaRequisa(string numero)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes("REQUISA:" + numero));
+        return new Guid(hash.AsSpan(0, 16));
+    }
+
+    private string UsuarioCreacion()
+    {
+        var nombre = string.IsNullOrWhiteSpace(_usuario.NombreUsuario)
+            ? "SISTEMA"
+            : _usuario.NombreUsuario.Trim();
+        return Limite(nombre, 25)!;
+    }
+
     // ── Reglas del WinForms ────────────────────────────────────────────────────────
 
     private const string MensajeAprobada =
         "No puede guardar, ya que esta requisa se encuentra aprobada.";
     private const string MensajeBodega = "Debe seleccionar una bodega valida.";
 
-    private static void ValidarEditable(string? estado)
+    private static void ValidarEditable(string? estado, bool desbloqueada)
     {
         // El WinForms bloquea AP y AN al abrir la requisa; el único mensaje de guardado que define
-        // es este, así que se reutiliza para ambos sin inventar un texto nuevo.
-        if (estado is Aprobada or Anulada)
+        // es este, así que se reutiliza para ambos sin inventar un texto nuevo. El Bloque C abre
+        // una excepción solo para AP cuando se consumió un token: AN sigue intocable.
+        if (estado == Anulada || (estado == Aprobada && !desbloqueada))
         {
             throw new InvalidOperationException(MensajeAprobada);
         }

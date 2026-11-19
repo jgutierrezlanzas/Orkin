@@ -1,8 +1,5 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
-
 using Microsoft.EntityFrameworkCore;
+using Orkin.Cotizador.Core.Application.Comun;
 using Orkin.Cotizador.Core.Domain.Catalogos;
 using Orkin.Cotizador.Core.Domain.Comun;
 using Orkin.Cotizador.Core.Domain.Entidades;
@@ -90,11 +87,12 @@ public sealed class PlantillaService
 
     /// <summary>
     /// Seis dígitos son cómodos de transcribir, pero solo tienen un millón de combinaciones.
-    /// Por eso la vigencia es corta y además hay un tope de intentos.
+    /// Por eso la vigencia es corta y además hay un tope de intentos. La política la comparte
+    /// <see cref="TokenDesbloqueo"/> con el desbloqueo de requisas.
     /// </summary>
-    private static readonly TimeSpan VigenciaToken = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan VigenciaToken = TokenDesbloqueo.Vigencia;
 
-    private const int MaxIntentosToken = 5;
+    private const int MaxIntentosToken = TokenDesbloqueo.MaxIntentos;
 
     private readonly CotizadorDbContext _contexto;
     private readonly IContextoUsuario _usuario;
@@ -384,15 +382,12 @@ public sealed class PlantillaService
         var ahora = DateTime.UtcNow;
         await RevocarTokensAsync(plantilla, ahora, cancellationToken);
 
-        // Seis dígitos, con cero a la izquierda: 000000..999999. RandomNumberGenerator evita
-        // el sesgo de Random.Next y Convert.ToHexString sigue guardando solo la huella.
-        var token = RandomNumberGenerator.GetInt32(0, 1_000_000)
-            .ToString("D6", CultureInfo.InvariantCulture);
+        var token = TokenDesbloqueo.Generar();
         var fila = new PlantillaDesbloqueoToken
         {
             Id = Guid.NewGuid(),
             Plantilla = plantilla,
-            TokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))),
+            TokenHash = TokenDesbloqueo.Huella(token),
             CreadoUtc = ahora,
             ExpiraUtc = ahora.Add(VigenciaToken),
             CreadoPor = UsuarioCreacion()
@@ -442,10 +437,7 @@ public sealed class PlantillaService
             throw new InvalidOperationException("Ese token venció; solicite uno nuevo.");
         }
 
-        var hash = Convert.ToHexString(
-            SHA256.HashData(Encoding.UTF8.GetBytes(token.Trim())));
-        var coincide = CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(hash), Encoding.UTF8.GetBytes(fila.TokenHash));
+        var coincide = TokenDesbloqueo.Coincide(token, fila.TokenHash);
 
         if (!coincide)
         {

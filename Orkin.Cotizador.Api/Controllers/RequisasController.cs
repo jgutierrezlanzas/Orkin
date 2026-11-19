@@ -12,7 +12,8 @@ namespace Orkin.Cotizador.Api.Controllers;
 /// <summary>
 /// Requisas (Fase 5) sobre las tres tablas <b>legacy existentes</b> (D-22). Se leen y se editan;
 /// el alta reutiliza el flujo de la orden de trabajo y la anulación reutiliza su SP. No se copian
-/// catálogos ni se crean tablas paralelas (D-20/D-21). Aprobación y PDF son fases posteriores.
+/// catálogos ni se crean tablas paralelas (D-20/D-21). La aprobación la da el legacy (<c>AP</c>);
+/// acá solo se autoriza y consume el desbloqueo de una requisa aprobada (Bloque C).
 /// </summary>
 [ApiController]
 [Route("api/requisas")]
@@ -93,6 +94,30 @@ public sealed class RequisasController : ControllerBase
             return ApiResponse<object>.SinContenido().AHttpSinCuerpo();
         });
 
+    /// <summary>Emitir el token: lo hace un rol con DESBLOQUEAR, no quien edita.</summary>
+    [HttpPost("{numero}/autorizar-desbloqueo")]
+    [Authorize("REQUISAS.DESBLOQUEAR")]
+    public Task<IResult> AutorizarDesbloqueo(string numero, CancellationToken cancellationToken)
+        => EjecutarAsync(async () =>
+        {
+            var autorizado = await _servicio.AutorizarDesbloqueoAsync(numero, cancellationToken);
+            return ApiResponse<AutorizarDesbloqueoRequisaResponse>.Ok(new(
+                autorizado.Id, autorizado.Token, autorizado.ExpiraUtc)).AHttp();
+        });
+
+    /// <summary>Consumir el token: quien edita necesita REQUISAS.EDITAR.</summary>
+    [HttpPost("{numero}/desbloquear")]
+    [Authorize("REQUISAS.EDITAR")]
+    public Task<IResult> Desbloquear(
+        string numero,
+        [FromBody] DesbloquearRequisaRequest request,
+        CancellationToken cancellationToken)
+        => EjecutarAsync(async () =>
+        {
+            var estado = await _servicio.DesbloquearAsync(numero, request.Token, cancellationToken);
+            return ApiResponse<RequisaEstadoResponse>.Ok(AEstado(estado)).AHttp();
+        });
+
     /// <summary>Las reglas del legacy llegan como <see cref="InvalidOperationException"/> con su
     /// mensaje exacto (RAISERROR incluido); acá solo se les pone el sobre de la API.</summary>
     private static async Task<IResult> EjecutarAsync(Func<Task<IResult>> accion)
@@ -124,7 +149,9 @@ public sealed class RequisasController : ControllerBase
         r.Bodega,
         r.Cabecera.Instrucciones,
         r.Lineas,
-        r.Tecnicos);
+        r.Tecnicos,
+        r.Estado.Estado,
+        r.Estado.Desbloqueada);
 
     private static RequisaResponse AResponse(RequisaCompleta r) => new(
         r.Cabecera.RequisaNumero,
@@ -138,6 +165,11 @@ public sealed class RequisasController : ControllerBase
         r.Cabecera.Instrucciones,
         r.Cabecera.RequisaPendiente,
         r.Cabecera.Estado,
+        r.Estado.Estado,
+        r.Estado.Aprobada,
+        r.Estado.Desbloqueada,
+        r.Estado.DesbloqueadaUtc,
+        r.Estado.DesbloqueadaPor,
         r.Cabecera.FechaCreacion,
         r.Cabecera.UsuarioCreacion,
         r.Bodega,
@@ -160,6 +192,13 @@ public sealed class RequisasController : ControllerBase
             t.CodigoTecnico,
             t.Iniciales,
             r.NombresTecnico.GetValueOrDefault(t.CodigoTecnico))).ToList());
+
+    private static RequisaEstadoResponse AEstado(RequisaEstadoInfo e) => new(
+        e.Estado,
+        e.Aprobada,
+        e.Desbloqueada,
+        e.DesbloqueadaUtc,
+        e.DesbloqueadaPor);
 
     private static RequisaGuardar AGuardar(RequisaGuardarRequest r) => new(
         r.Cliente,

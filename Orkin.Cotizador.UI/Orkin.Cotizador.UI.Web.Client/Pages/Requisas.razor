@@ -125,16 +125,34 @@
                 <MudChip T="string" Size="Size.Small" Color="@ColorEstado(context.Estado)">
                     @EstadoTexto(context.Estado)
                 </MudChip>
+                @if (context.Desbloqueada)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Desbloqueada</MudText>
+                }
             </MudTd>
             <MudTd DataLabel="Líneas">@context.Lineas</MudTd>
             <MudTd DataLabel="Técnicos">@context.Tecnicos</MudTd>
             <MudTd DataLabel="Instrucciones">@context.Instrucciones</MudTd>
             <MudTd>
-                @if (_puedeEditar && context.Estado == "GE")
+                @if (_puedeEditar && !context.Bloqueada && context.Estado != "AN")
                 {
-                    <MudTooltip Text="Editar cabecera, líneas y técnicos (solo en GE)">
+                    <MudTooltip Text="@(context.Estado == "AP" ? "Editar requisa aprobada desbloqueada con token" : "Editar cabecera, líneas y técnicos (solo en GE)")">
                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
                                        OnClick="@(() => Editar(context))" aria-label="Editar" />
+                    </MudTooltip>
+                }
+                @if (_puedeDesbloquear && context.Bloqueada)
+                {
+                    <MudTooltip Text="Autorizar el desbloqueo de la requisa aprobada (token de 6 dígitos)">
+                        <MudIconButton Icon="@Icons.Material.Filled.Key" Size="Size.Small" Color="Color.Warning"
+                                       OnClick="@(() => AutorizarDesbloqueo(context))" aria-label="Autorizar desbloqueo" />
+                    </MudTooltip>
+                }
+                @if (_puedeEditar && context.Bloqueada)
+                {
+                    <MudTooltip Text="Desbloquear con el token autorizado para poder editar">
+                        <MudIconButton Icon="@Icons.Material.Filled.LockOpen" Size="Size.Small" Color="Color.Warning"
+                                       OnClick="@(() => Desbloquear(context))" aria-label="Desbloquear con token" />
                     </MudTooltip>
                 }
                 @if (_puedeAnular && context.Estado != "AN")
@@ -174,6 +192,7 @@
     private bool _puedeEditar;
     private bool _puedeAnular;
     private bool _puedeImprimir;
+    private bool _puedeDesbloquear;
 
     private DateTime? DesdeDateTime
     {
@@ -193,6 +212,7 @@
         _puedeEditar = estado.User.HasClaim("orkin:permiso", "REQUISAS.EDITAR");
         _puedeAnular = estado.User.HasClaim("orkin:permiso", "REQUISAS.ANULAR");
         _puedeImprimir = estado.User.HasClaim("orkin:permiso", "REQUISAS.IMPRIMIR");
+        _puedeDesbloquear = estado.User.HasClaim("orkin:permiso", "REQUISAS.DESBLOQUEAR");
 
         _clientes = (await Catalogos.ListarOpcionesErpAsync()).Clientes;
         await Cargar();
@@ -340,6 +360,55 @@
         catch (Exception ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task AutorizarDesbloqueo(RequisaModel requisa)
+    {
+        var respuesta = await ServicioRequisas.AutorizarDesbloqueoAsync(requisa.RequisaNumero);
+        if (respuesta?.Exito != true || respuesta.Datos is null)
+        {
+            Snackbar.Add(respuesta?.Mensaje ?? "No se pudo autorizar el desbloqueo.", Severity.Error);
+            return;
+        }
+
+        var parametros = new DialogParameters<AutorizarDesbloqueoRequisaDialogo>
+        {
+            { d => d.RequisaNumero, requisa.RequisaNumero },
+            { d => d.Token, respuesta.Datos.Token },
+            { d => d.ExpiraUtc, respuesta.Datos.ExpiraUtc }
+        };
+        var dialogo = await DialogService.ShowAsync<AutorizarDesbloqueoRequisaDialogo>(
+            "Token de desbloqueo", parametros,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+        await dialogo.Result;
+    }
+
+    private async Task Desbloquear(RequisaModel requisa)
+    {
+        var parametros = new DialogParameters<DesbloquearRequisaDialogo>
+        {
+            { d => d.RequisaNumero, requisa.RequisaNumero }
+        };
+        var dialogo = await DialogService.ShowAsync<DesbloquearRequisaDialogo>(
+            "Desbloquear requisa", parametros,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+
+        var resultado = await dialogo.Result;
+        if (resultado.Canceled || resultado.Data is not string token)
+        {
+            return;
+        }
+
+        var respuesta = await ServicioRequisas.DesbloquearAsync(requisa.RequisaNumero, token);
+        if (respuesta?.Exito == true)
+        {
+            Snackbar.Add("Requisa desbloqueada: ya se puede editar.", Severity.Success);
+            await Cargar();
+        }
+        else
+        {
+            Snackbar.Add(respuesta?.Mensaje ?? "No se pudo desbloquear la requisa.", Severity.Error);
         }
     }
 

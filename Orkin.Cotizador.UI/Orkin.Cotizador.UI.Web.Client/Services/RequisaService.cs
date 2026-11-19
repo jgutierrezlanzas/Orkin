@@ -118,6 +118,22 @@ public sealed class RequisaService
             ?? throw new InvalidOperationException("La API no devolvió la requisa guardada.");
     }
 
+    /// <summary>Bloque C: emite el token de un solo uso (requiere REQUISAS.DESBLOQUEAR).</summary>
+    public async Task<ApiResponse<AutorizarDesbloqueoRequisaModel>?> AutorizarDesbloqueoAsync(string numero)
+    {
+        var response = await _http.PostAsJsonAsync(
+            $"api/requisas/{Uri.EscapeDataString(numero)}/autorizar-desbloqueo", new { });
+        return await response.Content.ReadFromJsonAsync<ApiResponse<AutorizarDesbloqueoRequisaModel>>();
+    }
+
+    /// <summary>Bloque C: consume el token (requiere REQUISAS.EDITAR).</summary>
+    public async Task<ApiResponse<RequisaEstadoModel>?> DesbloquearAsync(string numero, string token)
+    {
+        var response = await _http.PostAsJsonAsync(
+            $"api/requisas/{Uri.EscapeDataString(numero)}/desbloquear", new { Token = token });
+        return await response.Content.ReadFromJsonAsync<ApiResponse<RequisaEstadoModel>>();
+    }
+
     /// <summary>Anular devuelve 204: no hay cuerpo que deserializar.</summary>
     public Task AnularAsync(RequisaModel requisa)
         => EjecutarSinCuerpoAsync(

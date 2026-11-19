@@ -67,6 +67,10 @@ public class CotizadorDbContext : DbContext
     public DbSet<Requisa> Requisa => Set<Requisa>();
     public DbSet<RequisaDetalle> RequisaDetalle => Set<RequisaDetalle>();
     public DbSet<RequisaTecnico> RequisaTecnico => Set<RequisaTecnico>();
+    // Desbloqueo de requisas aprobadas (Bloque C): tablas PROPIAS, migrables solo en local/Docker.
+    // El ESTADO AP lo sigue dando el legacy; aquí solo se guarda el desbloqueo y su token.
+    public DbSet<RequisaEstado> RequisaEstado => Set<RequisaEstado>();
+    public DbSet<RequisaDesbloqueoToken> RequisaDesbloqueoToken => Set<RequisaDesbloqueoToken>();
     // Documentos de inventario (Fase 6): las dos tablas YA EXISTEN en el ERP (D-22). Se mapean
     // con ExcludeFromMigrations en la configuración: EF las lee, nunca las crea ni altera.
     public DbSet<DocumentoInventario> DocumentoInventario => Set<DocumentoInventario>();
@@ -824,6 +828,7 @@ public class CotizadorDbContext : DbContext
         // Requisas (Fase 5) y documentos de inventario (Fase 6): tablas legacy existentes, sin
         // tablas paralelas (D-22).
         ConfigurarRequisasLegacy(modelBuilder);
+        ConfigurarRequisaDesbloqueo(modelBuilder);
         ConfigurarDocumentosInventarioLegacy(modelBuilder);
     }
 
@@ -934,6 +939,47 @@ public class CotizadorDbContext : DbContext
         token.HasIndex(t => t.TokenHash).IsUnique().HasDatabaseName("UX_PlantillaDesbloqueoToken_Hash");
         token.HasIndex(t => new { t.Plantilla, t.ConsumidoUtc, t.ExpiraUtc })
             .HasDatabaseName("IX_PlantillaDesbloqueoToken_Vigentes");
+    }
+
+    /// <summary>
+    /// Desbloqueo de requisas (Bloque C): estas dos <b>sí</b> son tablas propias. La requisa,
+    /// sus líneas y sus técnicos siguen siendo legacy y con <c>ExcludeFromMigrations</c>; acá solo
+    /// se guarda que una requisa aprobada (<c>ESTADO = AP</c> en el ERP) fue desbloqueada y el token
+    /// que lo autorizó. No existe <c>REQUISAS.APROBAR</c>: aprobar es una acción del legacy.
+    /// <para>Como en plantillas, las intenciones (DESBLOQUEO_AUTORIZADO, DESBLOQUEADO) las escribe
+    /// <c>RequisaService</c> y <c>RequisaEstado</c> no se audita por <c>EntityState</c>.</para>
+    /// </summary>
+    private static void ConfigurarRequisaDesbloqueo(ModelBuilder modelBuilder)
+    {
+        var estado = modelBuilder.Entity<RequisaEstado>();
+        estado.ToTable("RequisaEstado", Esquemas.Negocio);
+        estado.HasKey(e => e.RequisaNumero);
+        estado.Property(e => e.RequisaNumero).HasColumnName("RequisaNumero")
+            .HasMaxLength(10).ValueGeneratedNever();
+        estado.Property(e => e.Desbloqueada).HasColumnName("Desbloqueada").IsRequired();
+        estado.Property(e => e.DesbloqueadaUtc).HasColumnName("DesbloqueadaUtc").HasColumnType("datetime2(3)");
+        estado.Property(e => e.DesbloqueadaPor).HasColumnName("DesbloqueadaPor").HasMaxLength(150);
+        estado.Property(e => e.RowVersion).HasColumnName("RowVersion").IsRowVersion().IsRequired();
+
+        var token = modelBuilder.Entity<RequisaDesbloqueoToken>();
+        token.ToTable("RequisaDesbloqueoToken", Esquemas.Negocio);
+        token.HasKey(t => t.Id);
+        token.Property(t => t.Id).HasColumnName("Id").ValueGeneratedNever();
+        token.Property(t => t.RequisaNumero).HasColumnName("RequisaNumero")
+            .HasMaxLength(10).IsRequired();
+        token.Property(t => t.TokenHash).HasColumnName("TokenHash").HasMaxLength(64).IsFixedLength().IsRequired();
+        token.Property(t => t.CreadoUtc).HasColumnName("CreadoUtc").HasColumnType("datetime2(3)").IsRequired();
+        token.Property(t => t.ExpiraUtc).HasColumnName("ExpiraUtc").HasColumnType("datetime2(3)").IsRequired();
+        token.Property(t => t.CreadoPor).HasColumnName("CreadoPor").HasMaxLength(150);
+        token.Property(t => t.ConsumidoUtc).HasColumnName("ConsumidoUtc").HasColumnType("datetime2(3)");
+        token.Property(t => t.ConsumidoPor).HasColumnName("ConsumidoPor").HasMaxLength(150);
+        token.Property(t => t.Intentos).HasColumnName("Intentos").IsRequired();
+        token.Property(t => t.RevocadoUtc).HasColumnName("RevocadoUtc").HasColumnType("datetime2(3)");
+        token.Property(t => t.RevocadoPor).HasColumnName("RevocadoPor").HasMaxLength(150);
+        token.Property(t => t.RowVersion).HasColumnName("RowVersion").IsRowVersion().IsRequired();
+        token.HasIndex(t => t.TokenHash).IsUnique().HasDatabaseName("UX_RequisaDesbloqueoToken_Hash");
+        token.HasIndex(t => new { t.RequisaNumero, t.ConsumidoUtc, t.ExpiraUtc })
+            .HasDatabaseName("IX_RequisaDesbloqueoToken_Vigentes");
     }
 
     /// <summary>
