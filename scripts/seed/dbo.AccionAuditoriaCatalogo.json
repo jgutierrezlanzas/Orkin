@@ -15,6 +15,7 @@
     { "Codigo": "EXPORTADO", "Nombre": "Exportado", "Descripcion": "Un servicio lo registro al descargar el PDF o el Excel.", "Orden": 11 },
     { "Codigo": "SINCRONIZADO", "Nombre": "Sincronizado", "Descripcion": "Un servicio lo registro al correr el motor ETL de la Fase 12.", "Orden": 12 },
     { "Codigo": "DESBLOQUEO_AUTORIZADO", "Nombre": "Desbloqueo autorizado", "Descripcion": "Un servicio lo registro al emitir el token de un solo uso para desbloquear una plantilla o una requisa aprobada.", "Orden": 13 },
-    { "Codigo": "DESBLOQUEADO", "Nombre": "Desbloqueado", "Descripcion": "Un servicio lo registro al consumir el token y permitir editar una plantilla o una requisa aprobada.", "Orden": 14 }
+    { "Codigo": "DESBLOQUEADO", "Nombre": "Desbloqueado", "Descripcion": "Un servicio lo registro al consumir el token y permitir editar una plantilla o una requisa aprobada.", "Orden": 14 },
+    { "Codigo": "ORDEN_CERRADA", "Nombre": "Orden cerrada", "Descripcion": "Un servicio lo registro al transferir el documento a Softland y marcar SERVICIO_REALIZADO=SI. Bloque D, sin asiento contable propio.", "Orden": 15 }
   ]
 }

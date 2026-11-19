@@ -20,10 +20,12 @@ namespace Orkin.Cotizador.Api.Controllers;
 public sealed class OrdenesController : ControllerBase
 {
     private readonly OrdenTrabajoService _servicio;
+    private readonly CierreOrdenService _cierre;
 
-    public OrdenesController(OrdenTrabajoService servicio)
+    public OrdenesController(OrdenTrabajoService servicio, CierreOrdenService cierre)
     {
         _servicio = servicio;
+        _cierre = cierre;
     }
 
     [HttpGet]
@@ -114,6 +116,25 @@ public sealed class OrdenesController : ControllerBase
         });
 
     /// <summary>
+    /// Bloque D: cierra la orden hasta transferir el documento a Softland. Genera el documento de
+    /// inventario desde la requisa si todavía no existe, lo transfiere con el SP legacy y solo
+    /// entonces marca <c>SERVICIO_REALIZADO=SI</c> y escribe la bitácora. No genera asiento contable.
+    /// </summary>
+    [HttpPost("{ordenNumero}/{idVisita:long}/{plantilla:long}/cerrar")]
+    [Authorize("OT.CERRAR")]
+    public Task<IResult> Cerrar(
+        string ordenNumero,
+        long idVisita,
+        long plantilla,
+        CancellationToken cancellationToken)
+        => EjecutarAsync(async () =>
+        {
+            var resultado = await _cierre.CerrarAsync(
+                new OrdenClave(ordenNumero, idVisita, plantilla), cancellationToken);
+            return ApiResponse<CierreOrdenResponse>.Ok(ACierre(resultado)).AHttp();
+        });
+
+    /// <summary>
     /// Las reglas del legacy se informan con <see cref="InvalidOperationException"/> y el mensaje
     /// exacto del WinForms (o del RAISERROR del SP). Acá se convierten en un sobre con código
     /// estable para que la UI lo muestre sin tener que adivinar.
@@ -150,6 +171,17 @@ public sealed class OrdenesController : ControllerBase
         r.Servicios,
         r.Equipos,
         r.Tecnicos);
+
+    private static CierreOrdenResponse ACierre(CierreOrdenResultado r) => new(
+        r.OrdenNumero,
+        r.IdVisita,
+        r.PaqueteInventario,
+        r.DocumentoInventario,
+        r.GeneroDocumento,
+        r.Transfirio,
+        r.YaCerrada,
+        r.ServicioRealizado,
+        r.Mensaje);
 
     private static OrdenResponse AResponse(OrdenCompleta o) => new(
         o.Cabecera.OrdenNumero,

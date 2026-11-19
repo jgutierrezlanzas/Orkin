@@ -114,6 +114,12 @@
                 <MudChip T="string" Size="Size.Small" Color="@ColorEstado(context.Estado)">
                     @EstadoTexto(context.Estado)
                 </MudChip>
+                @if (context.ServicioRealizado == "SI")
+                {
+                    <div>
+                        <MudText Typo="Typo.caption" Class="mud-success-text">Servicio realizado</MudText>
+                    </div>
+                }
             </MudTd>
             <MudTd DataLabel="Productos">@context.Detalles</MudTd>
             <MudTd DataLabel="Servicios">@context.Servicios</MudTd>
@@ -142,6 +148,13 @@
                                        OnClick="@(() => Imprimir(context))" aria-label="Imprimir orden" />
                     </MudTooltip>
                 }
+                @if (_puedeCerrar && context.Estado == "AP" && context.ServicioRealizado != "SI")
+                {
+                    <MudTooltip Text="Bloque D: genera el documento de inventario, lo transfiere a Softland y marca SERVICIO_REALIZADO=SI. No genera asiento contable.">
+                        <MudIconButton Icon="@Icons.Material.Filled.TaskAlt" Size="Size.Small" Color="Color.Success"
+                                       OnClick="@(() => Cerrar(context))" aria-label="Cerrar orden" />
+                    </MudTooltip>
+                }
             </MudTd>
         </RowTemplate>
         <PagerContent>
@@ -163,6 +176,7 @@
     private bool _puedeAnular;
     private bool _puedeAprobar;
     private bool _puedeImprimir;
+    private bool _puedeCerrar;
 
     private DateTime? DesdeDateTime
     {
@@ -183,6 +197,7 @@
         _puedeAnular = estado.User.HasClaim("orkin:permiso", "OT.ANULAR");
         _puedeAprobar = estado.User.HasClaim("orkin:permiso", "OT.APROBAR");
         _puedeImprimir = estado.User.HasClaim("orkin:permiso", "OT.IMPRIMIR");
+        _puedeCerrar = estado.User.HasClaim("orkin:permiso", "OT.CERRAR");
 
         _clientes = (await Catalogos.ListarOpcionesErpAsync()).Clientes;
         await Cargar();
@@ -339,6 +354,42 @@
         {
             await ServicioOrdenes.GenerarRequisaAsync(orden);
             Snackbar.Add($"Requisa generada para la orden {orden.OrdenNumero}.", Severity.Success);
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Bloque D: el cierre llega solo hasta transferir a Softland. Se pide confirmación porque el
+    /// SP de traslado es irreversible; la contabilidad la hace el ERP, no este sistema.
+    /// </summary>
+    private async Task Cerrar(OrdenModel orden)
+    {
+        var dialogo = await DialogService.ShowAsync<ConfirmarDialogo>(
+            "Cerrar orden de trabajo", new DialogParameters<ConfirmarDialogo>
+            {
+                { d => d.Titulo, $"Cerrar la orden {orden.OrdenNumero}" },
+                { d => d.Mensaje, "Se genera el documento de inventario desde la requisa, se transfiere a Softland y se marca SERVICIO_REALIZADO=SI. El traslado es irreversible y no se genera asiento contable propio." }
+            }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+
+        var resultado = await dialogo.Result;
+        if (resultado.Canceled || resultado.Data is not true)
+        {
+            return;
+        }
+
+        try
+        {
+            var cierre = await ServicioOrdenes.CerrarAsync(orden);
+            Snackbar.Add(
+                cierre.YaCerrada
+                    ? cierre.Mensaje
+                    : $"Orden {orden.OrdenNumero} cerrada. Documento {cierre.DocumentoInventario} " +
+                      $"transferido a Softland. {cierre.Mensaje}",
+                Severity.Success);
             await Cargar();
         }
         catch (Exception ex)

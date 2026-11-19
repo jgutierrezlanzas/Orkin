@@ -148,6 +148,21 @@ public sealed class OrdenService
             _http.PostAsync($"api/ordenes/{orden.Ruta}/requisa", content: null),
             "No se pudo generar la requisa.");
 
+    /// <summary>Bloque D: cierra la orden (documento + transferencia a Softland + marcación).</summary>
+    public async Task<CierreOrdenModel> CerrarAsync(OrdenModel orden)
+    {
+        var respuesta = await LeerAsync<CierreOrdenModel>(
+            _http.PostAsync($"api/ordenes/{orden.Ruta}/cerrar", content: null));
+
+        if (respuesta is null || !respuesta.Exito)
+        {
+            throw new InvalidOperationException(respuesta?.Mensaje ?? "No se pudo cerrar la orden.");
+        }
+
+        return respuesta.Datos
+            ?? throw new InvalidOperationException("La API no devolvió el resultado del cierre.");
+    }
+
     private static async Task<ApiResponse<T>?> LeerAsync<T>(Task<HttpResponseMessage> tarea)
     {
         var respuesta = await tarea;

@@ -40,6 +40,20 @@ public sealed class OrdenModel
     public string Ruta => $"{Uri.EscapeDataString(OrdenNumero)}/{IdVisita}/{Plantilla}";
 }
 
+/// <summary>Bloque D: respuesta del cierre hasta transferir a Softland.</summary>
+public sealed class CierreOrdenModel
+{
+    public string OrdenNumero { get; set; } = string.Empty;
+    public long IdVisita { get; set; }
+    public string? PaqueteInventario { get; set; }
+    public string? DocumentoInventario { get; set; }
+    public bool GeneroDocumento { get; set; }
+    public bool Transfirio { get; set; }
+    public bool YaCerrada { get; set; }
+    public string ServicioRealizado { get; set; } = string.Empty;
+    public string Mensaje { get; set; } = string.Empty;
+}
+
 public sealed class OrdenProductoModel
 {
     public int Consecutivo { get; set; }

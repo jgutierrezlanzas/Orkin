@@ -42,6 +42,7 @@
     { "Codigo": "OT.ANULAR", "Nombre": "Anular órdenes de trabajo", "Descripcion": "Invoca SINCO_ANULAR_ORDENES_DE_TRABAJO; bloquea las órdenes AP y AN.", "ModuloId": "OT", "Orden": 3 },
     { "Codigo": "OT.APROBAR", "Nombre": "Generar requisa de orden", "Descripcion": "Invoca SINCO_GENERA_REQUISA, que lleva la orden de GE a AP.", "ModuloId": "OT", "Orden": 4 },
     { "Codigo": "OT.IMPRIMIR", "Nombre": "Imprimir órdenes de trabajo", "Descripcion": "Generar el PDF de la orden y su requisa desde la API.", "ModuloId": "OT", "Orden": 5 },
+    { "Codigo": "OT.CERRAR", "Nombre": "Cerrar órdenes de trabajo", "Descripcion": "Genera el documento de inventario, lo transfiere a Softland y marca SERVICIO_REALIZADO=SI. Bloque D; no genera asiento contable.", "ModuloId": "OT", "Orden": 6 },
 
     { "Codigo": "REQUISAS.VER", "Nombre": "Ver requisas", "Descripcion": "Ver el listado y el detalle de las requisas generadas desde una orden.", "ModuloId": "REQUISAS", "Orden": 1 },
     { "Codigo": "REQUISAS.EDITAR", "Nombre": "Editar requisas", "Descripcion": "Nueva desde orden y edicion de cabecera, lineas y tecnicos en GE; tambien consume el token que permite editar una requisa aprobada.", "ModuloId": "REQUISAS", "Orden": 2 },

@@ -82,6 +82,19 @@ public sealed record OrdenResponse(
     IReadOnlyList<OrdenEquipoResponse> EquiposDetalle,
     IReadOnlyList<OrdenTecnicoResponse> TecnicosDetalle);
 
+/// <summary>Bloque D: resultado del cierre hasta transferir a Softland. Expone el documento que se
+/// usó y si se generó/transfirió en esta llamada, para que la UI pueda decir qué pasó exactamente.</summary>
+public sealed record CierreOrdenResponse(
+    string OrdenNumero,
+    long IdVisita,
+    string? PaqueteInventario,
+    string? DocumentoInventario,
+    bool GeneroDocumento,
+    bool Transfirio,
+    bool YaCerrada,
+    string ServicioRealizado,
+    string Mensaje);
+
 public sealed record OrdenProductoRequest(
     int Consecutivo,
     string? CodigoArticulo,
