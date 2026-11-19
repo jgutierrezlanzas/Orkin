@@ -96,10 +96,10 @@ public sealed class PlantillaService
         return await response.Content.ReadFromJsonAsync<ApiResponse<PlantillaModel>>();
     }
 
+    /// <summary>La API responde 204 SinContenido: no hay cuerpo que deserializar.</summary>
     public async Task<bool> DarDeBajaAsync(long plantilla)
     {
         var response = await _http.DeleteAsync($"api/plantillas/{plantilla}");
-        var resultado = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
-        return resultado?.Exito == true;
+        return response.IsSuccessStatusCode;
     }
 }
