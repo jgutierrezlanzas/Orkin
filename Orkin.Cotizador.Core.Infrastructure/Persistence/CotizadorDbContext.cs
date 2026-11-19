@@ -41,6 +41,10 @@ public class CotizadorDbContext : DbContext
     public DbSet<PlantillaOrdenTrabajoDetalle> PlantillaOrdenTrabajoDetalle => Set<PlantillaOrdenTrabajoDetalle>();
     public DbSet<PlantillaOrdenTrabajoServicio> PlantillaOrdenTrabajoServicio => Set<PlantillaOrdenTrabajoServicio>();
     public DbSet<PlantillaOrdenTrabajoEquipos> PlantillaOrdenTrabajoEquipos => Set<PlantillaOrdenTrabajoEquipos>();
+    // Estado y desbloqueo de plantillas: tablas PROPIAS, migrables solo en local/Docker.
+    // La cabecera legacy sigue intacta: aquí no se guarda una copia de sus columnas.
+    public DbSet<PlantillaEstado> PlantillaEstado => Set<PlantillaEstado>();
+    public DbSet<PlantillaDesbloqueoToken> PlantillaDesbloqueoToken => Set<PlantillaDesbloqueoToken>();
     // Visitas: la agenda propia YA EXISTE en las tablas legacy (D-22). Se mapean con
     // ExcludeFromMigrations en la configuración: EF las lee/escribe, nunca las crea ni altera.
     public DbSet<ProgramacionVisitaConfirmada> ProgramacionVisitaConfirmada => Set<ProgramacionVisitaConfirmada>();
@@ -807,6 +811,7 @@ public class CotizadorDbContext : DbContext
         aprobacion.HasOne(a => a.Estado).WithMany().HasForeignKey(a => a.EstadoId).OnDelete(DeleteBehavior.Restrict);
 
         ConfigurarPlantillasLegacy(modelBuilder);
+        ConfigurarPlantillaAprobacion(modelBuilder);
         ConfigurarVisitasLegacy(modelBuilder);
         ConfigurarOrdenesLegacy(modelBuilder);
 
@@ -879,6 +884,50 @@ public class CotizadorDbContext : DbContext
         equipos.Property(e => e.Consecutivo).HasColumnName("CONSECUTIVO").ValueGeneratedNever();
         equipos.Property(e => e.CodigoEquipo).HasColumnName("CODIGO_EQUIPO").HasMaxLength(4).IsUnicode(false);
         equipos.Property(e => e.Utilizado).HasColumnName("UTILIZADO").HasMaxLength(2).IsUnicode(false);
+    }
+
+    /// <summary>
+    /// Aprobación y desbloqueo de plantillas. A diferencia de las cuatro tablas de arriba, estas
+    /// dos <b>sí</b> son propias: el ERP no tiene columnas de aprobación y no se le van a agregar.
+    /// La clave de estado es el número legacy para que no exista un segundo identificador que
+    /// tenga que traducirse; el token usa Guid porque es un objeto que solo vive en esta plataforma.
+    /// <para>Las intenciones (APROBADO, DESBLOQUEO_AUTORIZADO, DESBLOQUEADO) las escribe
+    /// <c>PlantillaService</c> en <c>aud.RegistroAuditoria</c>; el estado en sí no se audita por
+    /// <c>EntityState</c> para no llenar la bitácora con dos relatos del mismo hecho.</para>
+    /// </summary>
+    private static void ConfigurarPlantillaAprobacion(ModelBuilder modelBuilder)
+    {
+        var estado = modelBuilder.Entity<PlantillaEstado>();
+        estado.ToTable("PlantillaEstado", Esquemas.Negocio);
+        estado.HasKey(e => e.Plantilla);
+        estado.Property(e => e.Plantilla).HasColumnName("Plantilla").ValueGeneratedNever();
+        estado.Property(e => e.Aprobada).HasColumnName("Aprobada").IsRequired();
+        estado.Property(e => e.Desbloqueada).HasColumnName("Desbloqueada").IsRequired();
+        estado.Property(e => e.AprobadaUtc).HasColumnName("AprobadaUtc").HasColumnType("datetime2(3)");
+        estado.Property(e => e.AprobadaPor).HasColumnName("AprobadaPor").HasMaxLength(150);
+        estado.Property(e => e.DesbloqueadaUtc).HasColumnName("DesbloqueadaUtc").HasColumnType("datetime2(3)");
+        estado.Property(e => e.DesbloqueadaPor).HasColumnName("DesbloqueadaPor").HasMaxLength(150);
+        estado.Property(e => e.RowVersion).HasColumnName("RowVersion").IsRowVersion().IsRequired();
+        estado.HasIndex(e => e.Aprobada).HasDatabaseName("IX_PlantillaEstado_Aprobada");
+
+        var token = modelBuilder.Entity<PlantillaDesbloqueoToken>();
+        token.ToTable("PlantillaDesbloqueoToken", Esquemas.Negocio);
+        token.HasKey(t => t.Id);
+        token.Property(t => t.Id).HasColumnName("Id").ValueGeneratedNever();
+        token.Property(t => t.Plantilla).HasColumnName("Plantilla").IsRequired();
+        token.Property(t => t.TokenHash).HasColumnName("TokenHash").HasMaxLength(64).IsFixedLength().IsRequired();
+        token.Property(t => t.CreadoUtc).HasColumnName("CreadoUtc").HasColumnType("datetime2(3)").IsRequired();
+        token.Property(t => t.ExpiraUtc).HasColumnName("ExpiraUtc").HasColumnType("datetime2(3)").IsRequired();
+        token.Property(t => t.CreadoPor).HasColumnName("CreadoPor").HasMaxLength(150);
+        token.Property(t => t.ConsumidoUtc).HasColumnName("ConsumidoUtc").HasColumnType("datetime2(3)");
+        token.Property(t => t.ConsumidoPor).HasColumnName("ConsumidoPor").HasMaxLength(150);
+        token.Property(t => t.Intentos).HasColumnName("Intentos").IsRequired();
+        token.Property(t => t.RevocadoUtc).HasColumnName("RevocadoUtc").HasColumnType("datetime2(3)");
+        token.Property(t => t.RevocadoPor).HasColumnName("RevocadoPor").HasMaxLength(150);
+        token.Property(t => t.RowVersion).HasColumnName("RowVersion").IsRowVersion().IsRequired();
+        token.HasIndex(t => t.TokenHash).IsUnique().HasDatabaseName("UX_PlantillaDesbloqueoToken_Hash");
+        token.HasIndex(t => new { t.Plantilla, t.ConsumidoUtc, t.ExpiraUtc })
+            .HasDatabaseName("IX_PlantillaDesbloqueoToken_Vigentes");
     }
 
     /// <summary>

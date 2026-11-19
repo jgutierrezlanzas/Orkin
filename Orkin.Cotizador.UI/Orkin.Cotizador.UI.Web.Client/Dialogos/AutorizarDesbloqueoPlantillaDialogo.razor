@@ -1,0 +1,28 @@
+@* El token claro se muestra una sola vez: en la base solo queda su SHA-256. *@
+<MudDialog>
+    <DialogContent>
+        <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined" Class="mb-4">
+            Copie este token ahora. No se podrá volver a ver; solo se guarda su huella SHA-256.
+        </MudAlert>
+        <MudText Typo="Typo.body2" Class="mb-2">Plantilla @Plantilla</MudText>
+        <MudTextField Value="@Token" Label="Token de desbloqueo" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" ReadOnly="true" />
+        <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">
+            Vence el @ExpiraUtc.ToLocalTime().ToString("g").
+        </MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Cerrar">Entendido</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialogo { get; set; } = null!;
+
+    [Parameter] public long Plantilla { get; set; }
+    [Parameter] public string Token { get; set; } = string.Empty;
+    [Parameter] public DateTime ExpiraUtc { get; set; }
+
+    private void Cerrar() => Dialogo.Close(DialogResult.Ok(true));
+}

@@ -23,6 +23,38 @@ public sealed class PlantillaModel
     public List<PlantillaDetalleModel> Detalles { get; set; } = [];
     public List<PlantillaServicioModel> Servicios { get; set; } = [];
     public List<PlantillaEquipoModel> Equipos { get; set; } = [];
+
+    /// <summary>PENDIENTE / BLOQUEADA / DESBLOQUEADA, calculado por la API.</summary>
+    public string Estado { get; set; } = "PENDIENTE";
+    public bool Aprobada { get; set; }
+    public bool Desbloqueada { get; set; }
+    public DateTime? AprobadaUtc { get; set; }
+    public string? AprobadaPor { get; set; }
+    public DateTime? DesbloqueadaUtc { get; set; }
+    public string? DesbloqueadaPor { get; set; }
+
+    /// <summary>Espejo del cálculo del servicio: la UI no decide sola cuándo se puede editar.</summary>
+    public bool Bloqueada => Aprobada && !Desbloqueada;
+}
+
+public sealed class PlantillaEstadoModel
+{
+    public string Estado { get; set; } = "PENDIENTE";
+    public bool Aprobada { get; set; }
+    public bool Desbloqueada { get; set; }
+    public DateTime? AprobadaUtc { get; set; }
+    public string? AprobadaPor { get; set; }
+    public DateTime? DesbloqueadaUtc { get; set; }
+    public string? DesbloqueadaPor { get; set; }
+
+    public bool Bloqueada => Aprobada && !Desbloqueada;
+}
+
+public sealed class AutorizarDesbloqueoPlantillaModel
+{
+    public Guid Id { get; set; }
+    public string Token { get; set; } = string.Empty;
+    public DateTime ExpiraUtc { get; set; }
 }
 
 public sealed class PlantillaDetalleModel

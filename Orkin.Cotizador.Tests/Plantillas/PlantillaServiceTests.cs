@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Orkin.Cotizador.Core.Application.Plantillas;
+using Orkin.Cotizador.Core.Domain.Catalogos;
 using Orkin.Cotizador.Core.Domain.Comun;
 using Orkin.Cotizador.Core.Domain.Entidades;
 using Orkin.Cotizador.Core.Infrastructure.Persistence;
@@ -58,6 +59,14 @@ public sealed class PlantillaServiceTests
             {
                 Codigo = "E01", Descripcion = "EQUIPO DE PRUEBA", Activo = "SI"
             });
+            // El servicio resuelve el tinyint de la acción por Codigo antes de escribir la bitácora.
+            Contexto.Set<AccionAuditoriaCatalogo>().AddRange(
+                new AccionAuditoriaCatalogo { Codigo = "APROBADO", Nombre = "Aprobado", Orden = 6 },
+                new AccionAuditoriaCatalogo
+                {
+                    Codigo = "DESBLOQUEO_AUTORIZADO", Nombre = "Desbloqueo autorizado", Orden = 13
+                },
+                new AccionAuditoriaCatalogo { Codigo = "DESBLOQUEADO", Nombre = "Desbloqueado", Orden = 14 });
             Contexto.SaveChanges();
         }
 
@@ -224,5 +233,133 @@ public sealed class PlantillaServiceTests
         Assert.Single(await servicio.ListarAsync(cliente: "000092"));
         Assert.Single(await servicio.ListarAsync(texto: "NOCTURNA", soloActivas: false));
         Assert.Single(await servicio.ListarAsync(texto: "2"));
+    }
+
+    [Fact]
+    public async Task Aprobar_BloqueaEdicionYCopiaYRegistraLaIntencion()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio);
+        var plantilla = await servicio.CrearAsync(DatosBase());
+        var id = plantilla.Cabecera.Plantilla;
+
+        var estado = await servicio.AprobarAsync(id);
+
+        Assert.True(estado.Aprobada);
+        Assert.True(estado.Bloqueada);
+        Assert.Equal("BLOQUEADA", estado.Estado);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.ActualizarAsync(id, DatosBase("Editada"), true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => servicio.CopiarAsync(id));
+
+        var aprobadoId = await laboratorio.Contexto.AccionAuditoriaCatalogo
+            .Where(a => a.Codigo == "APROBADO").Select(a => a.Id).SingleAsync();
+        Assert.Contains(
+            await laboratorio.Contexto.RegistroAuditoria.ToListAsync(),
+            a => a.AccionId == aprobadoId &&
+                 a.EntidadId == GuidParaPlantilla(id) &&
+                 a.Motivo!.Contains("bloqueada"));
+    }
+
+    [Fact]
+    public async Task AutorizarDesbloqueo_SinAprobacion_LanzaError()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio);
+        var plantilla = await servicio.CrearAsync(DatosBase());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.AutorizarDesbloqueoAsync(plantilla.Cabecera.Plantilla));
+    }
+
+    [Fact]
+    public async Task Desbloquear_ConTokenDeSeisDigitos_PermiteEditarYReaprobarVuelveABloquear()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio);
+        var plantilla = await servicio.CrearAsync(DatosBase());
+        var id = plantilla.Cabecera.Plantilla;
+        await servicio.AprobarAsync(id);
+
+        var autorizado = await servicio.AutorizarDesbloqueoAsync(id);
+
+        Assert.Equal(6, autorizado.Token.Length);
+        Assert.All(autorizado.Token, digito => Assert.True(char.IsAsciiDigit(digito)));
+        Assert.True(autorizado.ExpiraUtc > DateTime.UtcNow);
+        Assert.True(autorizado.ExpiraUtc <= DateTime.UtcNow.AddMinutes(10));
+
+        var desbloqueada = await servicio.DesbloquearAsync(id, autorizado.Token);
+        Assert.True(desbloqueada.Desbloqueada);
+        Assert.False(desbloqueada.Bloqueada);
+        Assert.Equal("DESBLOQUEADA", desbloqueada.Estado);
+
+        // El token se consumió: no sirve una segunda vez.
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.DesbloquearAsync(id, autorizado.Token));
+
+        var editada = await servicio.ActualizarAsync(id, DatosBase("Editada"), true);
+        Assert.Equal("Editada", editada.Cabecera.DescripTrabajo);
+
+        var reaprobada = await servicio.AprobarAsync(id);
+        Assert.True(reaprobada.Bloqueada);
+        Assert.False(reaprobada.Desbloqueada);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => servicio.CopiarAsync(id));
+    }
+
+    [Fact]
+    public async Task Desbloquear_TokenEquivocadoCuentaIntentosYSeRevocaAlQuinto()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio);
+        var plantilla = await servicio.CrearAsync(DatosBase());
+        var id = plantilla.Cabecera.Plantilla;
+        await servicio.AprobarAsync(id);
+        var autorizado = await servicio.AutorizarDesbloqueoAsync(id);
+        var incorrecto = autorizado.Token == "000000" ? "000001" : "000000";
+
+        for (var intento = 0; intento < 4; intento++)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => servicio.DesbloquearAsync(id, incorrecto));
+        }
+
+        // El cuarto error todavía deja el token vivo, pero el quinto lo revoca.
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.DesbloquearAsync(id, incorrecto));
+
+        var fila = await laboratorio.Contexto.PlantillaDesbloqueoToken.SingleAsync();
+        Assert.Equal(5, fila.Intentos);
+        Assert.NotNull(fila.RevocadoUtc);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.DesbloquearAsync(id, autorizado.Token));
+    }
+
+    [Fact]
+    public async Task Desbloquear_TokenVencido_LanzaError()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio);
+        var plantilla = await servicio.CrearAsync(DatosBase());
+        var id = plantilla.Cabecera.Plantilla;
+        await servicio.AprobarAsync(id);
+        var autorizado = await servicio.AutorizarDesbloqueoAsync(id);
+
+        var fila = await laboratorio.Contexto.PlantillaDesbloqueoToken.SingleAsync();
+        fila.ExpiraUtc = DateTime.UtcNow.AddMinutes(-1);
+        await laboratorio.Contexto.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.DesbloquearAsync(id, autorizado.Token));
+    }
+
+    private static Guid GuidParaPlantilla(long plantilla)
+    {
+        var bytes = new byte[16];
+        BitConverter.GetBytes(plantilla).CopyTo(bytes, 0);
+        bytes[8] = (byte)'P';
+        bytes[9] = (byte)'L';
+        bytes[10] = (byte)'A';
+        bytes[11] = (byte)'N';
+        return new Guid(bytes);
     }
 }

@@ -214,6 +214,15 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             return;
         }
 
+        // El estado de aprobación de una plantilla no se audita por EntityState: cada cambio suyo
+        // es una intención (APROBADO, DESBLOQUEO_AUTORIZADO, DESBLOQUEADO) y PlantillaService ya
+        // escribe esa fila con el motivo. Auditarlo además como ACTUALIZADO daría dos versiones
+        // distintas del mismo hecho y con EntidadId diferente, porque la clave es la legacy.
+        if (entry.Entity is PlantillaEstado)
+        {
+            return;
+        }
+
         var entidad = entry.Metadata;
         var clave = LeerClave(entidad, entry.Entity);
 

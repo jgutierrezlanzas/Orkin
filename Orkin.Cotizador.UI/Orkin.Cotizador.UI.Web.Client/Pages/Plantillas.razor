@@ -54,6 +54,7 @@
             <MudTh>Productos</MudTh>
             <MudTh>Servicios</MudTh>
             <MudTh>Activa</MudTh>
+            <MudTh>Estado</MudTh>
             <MudTh>Acciones</MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -67,16 +68,36 @@
                 <MudIcon Icon="@(context.Activo == "SI" ? Icons.Material.Filled.Check : Icons.Material.Filled.Close)"
                          Color="@(context.Activo == "SI" ? Color.Success : Color.Default)" />
             </MudTd>
+            <MudTd DataLabel="Estado">
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                         Color="@ColorEstado(context.Estado)">@context.Estado</MudChip>
+            </MudTd>
             <MudTd>
-                @if (_puedeEditar)
+                @if (_puedeEditar && !context.Bloqueada)
                 {
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
                                    OnClick="@(() => Editar(context))" aria-label="Editar" />
                 }
-                @if (_puedeCopiar)
+                @if (_puedeCopiar && !context.Bloqueada)
                 {
                     <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" Color="Color.Secondary"
                                    OnClick="@(() => Copiar(context))" aria-label="Copiar" />
+                }
+                @if (_puedeAprobar && (!context.Aprobada || context.Desbloqueada))
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Lock" Size="Size.Small" Color="Color.Success"
+                                   OnClick="@(() => Aprobar(context))"
+                                   aria-label="@(context.Desbloqueada ? "Volver a bloquear" : "Aprobar")" />
+                }
+                @if (_puedeDesbloquear && context.Bloqueada)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Key" Size="Size.Small" Color="Color.Warning"
+                                   OnClick="@(() => AutorizarDesbloqueo(context))" aria-label="Autorizar desbloqueo" />
+                }
+                @if (_puedeEditar && context.Bloqueada)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.LockOpen" Size="Size.Small" Color="Color.Warning"
+                                   OnClick="@(() => Desbloquear(context))" aria-label="Desbloquear con token" />
                 }
                 @if (_puedeEliminar && context.Activo == "SI")
                 {
@@ -101,6 +122,8 @@
     private bool _puedeEditar;
     private bool _puedeCopiar;
     private bool _puedeEliminar;
+    private bool _puedeAprobar;
+    private bool _puedeDesbloquear;
 
     protected override async Task OnInitializedAsync()
     {
@@ -108,6 +131,8 @@
         _puedeEditar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.EDITAR");
         _puedeCopiar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.COPIAR");
         _puedeEliminar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.ELIMINAR");
+        _puedeAprobar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.APROBAR");
+        _puedeDesbloquear = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.DESBLOQUEAR");
 
         await Task.WhenAll(
             CargarCatalogo(),
@@ -225,4 +250,95 @@
             Snackbar.Add("No se pudo dar de baja la plantilla.", Severity.Error);
         }
     }
+
+    private async Task Aprobar(PlantillaModel plantilla)
+    {
+        var volverABloquear = plantilla.Desbloqueada;
+        var dialogo = await DialogService.ShowAsync<ConfirmarDialogo>(
+            volverABloquear ? "Volver a bloquear plantilla" : "Aprobar plantilla",
+            new DialogParameters<ConfirmarDialogo>
+            {
+                { d => d.Titulo, $"Plantilla {plantilla.Plantilla}" },
+                {
+                    d => d.Mensaje, volverABloquear
+                        ? "La plantilla volverá a quedar bloqueada. Para editarla se necesitará un nuevo token autorizado."
+                        : "La plantilla aprobada quedará bloqueada: no se podrá editar ni copiar hasta un desbloqueo autorizado."
+                }
+            }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+
+        var resultado = await dialogo.Result;
+        if (resultado.Canceled || resultado.Data is not true)
+        {
+            return;
+        }
+
+        var respuesta = await ServicioPlantillas.AprobarAsync(plantilla.Plantilla);
+        if (respuesta?.Exito == true)
+        {
+            Snackbar.Add(
+                volverABloquear ? "Plantilla bloqueada de nuevo." : "Plantilla aprobada y bloqueada.",
+                Severity.Success);
+            await Cargar();
+        }
+        else
+        {
+            Snackbar.Add(respuesta?.Mensaje ?? "No se pudo aprobar la plantilla.", Severity.Error);
+        }
+    }
+
+    private async Task AutorizarDesbloqueo(PlantillaModel plantilla)
+    {
+        var respuesta = await ServicioPlantillas.AutorizarDesbloqueoAsync(plantilla.Plantilla);
+        if (respuesta?.Exito != true || respuesta.Datos is null)
+        {
+            Snackbar.Add(respuesta?.Mensaje ?? "No se pudo autorizar el desbloqueo.", Severity.Error);
+            return;
+        }
+
+        var parametros = new DialogParameters<AutorizarDesbloqueoPlantillaDialogo>
+        {
+            { d => d.Plantilla, plantilla.Plantilla },
+            { d => d.Token, respuesta.Datos.Token },
+            { d => d.ExpiraUtc, respuesta.Datos.ExpiraUtc }
+        };
+        var dialogo = await DialogService.ShowAsync<AutorizarDesbloqueoPlantillaDialogo>(
+            "Token de desbloqueo", parametros,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+        await dialogo.Result;
+    }
+
+    private async Task Desbloquear(PlantillaModel plantilla)
+    {
+        var parametros = new DialogParameters<DesbloquearPlantillaDialogo>
+        {
+            { d => d.Plantilla, plantilla.Plantilla }
+        };
+        var dialogo = await DialogService.ShowAsync<DesbloquearPlantillaDialogo>(
+            "Desbloquear plantilla", parametros,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+
+        var resultado = await dialogo.Result;
+        if (resultado.Canceled || resultado.Data is not string token)
+        {
+            return;
+        }
+
+        var respuesta = await ServicioPlantillas.DesbloquearAsync(plantilla.Plantilla, token);
+        if (respuesta?.Exito == true)
+        {
+            Snackbar.Add("Plantilla desbloqueada: ya se puede editar.", Severity.Success);
+            await Cargar();
+        }
+        else
+        {
+            Snackbar.Add(respuesta?.Mensaje ?? "No se pudo desbloquear la plantilla.", Severity.Error);
+        }
+    }
+
+    private static Color ColorEstado(string estado) => estado switch
+    {
+        "BLOQUEADA" => Color.Warning,
+        "DESBLOQUEADA" => Color.Info,
+        _ => Color.Default
+    };
 }

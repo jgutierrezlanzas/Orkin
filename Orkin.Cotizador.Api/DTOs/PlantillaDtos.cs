@@ -47,7 +47,14 @@ public sealed record PlantillaResumenResponse(
     string? UsuarioCreacion,
     int DetallesCount,
     int ServiciosCount,
-    int EquiposCount);
+    int EquiposCount,
+    string Estado,
+    bool Aprobada,
+    bool Desbloqueada,
+    DateTime? AprobadaUtc,
+    string? AprobadaPor,
+    DateTime? DesbloqueadaUtc,
+    string? DesbloqueadaPor);
 
 public sealed record PlantillaResponse(
     long Plantilla,
@@ -69,7 +76,32 @@ public sealed record PlantillaResponse(
     int EquiposCount,
     IReadOnlyList<PlantillaDetalleResponse> Detalles,
     IReadOnlyList<PlantillaServicioResponse> Servicios,
-    IReadOnlyList<PlantillaEquipoResponse> Equipos);
+    IReadOnlyList<PlantillaEquipoResponse> Equipos,
+    string Estado,
+    bool Aprobada,
+    bool Desbloqueada,
+    DateTime? AprobadaUtc,
+    string? AprobadaPor,
+    DateTime? DesbloqueadaUtc,
+    string? DesbloqueadaPor);
+
+/// <summary>Estado de aprobación de una plantilla, tal como lo calcula el servicio.</summary>
+public sealed record PlantillaEstadoResponse(
+    string Estado,
+    bool Aprobada,
+    bool Desbloqueada,
+    DateTime? AprobadaUtc,
+    string? AprobadaPor,
+    DateTime? DesbloqueadaUtc,
+    string? DesbloqueadaPor);
+
+/// <summary>El token claro se entrega aquí y no vuelve a aparecer: solo se guarda su hash.</summary>
+public sealed record AutorizarDesbloqueoPlantillaResponse(
+    Guid Id,
+    string Token,
+    DateTime ExpiraUtc);
+
+public sealed record DesbloquearPlantillaRequest(string Token);
 
 /// <summary>Una línea de producto tal como la envía la pantalla.</summary>
 public sealed record PlantillaDetalleGuardarRequest(

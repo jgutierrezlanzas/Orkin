@@ -13,6 +13,7 @@
     { "Codigo": "COTIZACIONES.ANULAR", "Nombre": "Anular cotizaciones", "Descripcion": "Estado terminal. Anular no es borrar: la fila y su historial se conservan.", "ModuloId": "COTIZACIONES", "Orden": 6 },
     { "Codigo": "COTIZACIONES.CONVERTIR", "Nombre": "Convertir cotizacion en servicio", "ModuloId": "COTIZACIONES", "Orden": 7 },
     { "Codigo": "COTIZACIONES.DESCARGAR_PDF", "Nombre": "Descargar el PDF", "ModuloId": "COTIZACIONES", "Orden": 8 },
+    { "Codigo": "COTIZACIONES.APROBAR", "Nombre": "Aprobar cotizaciones", "Descripcion": "Decision de aprobacion separada de APROBACIONES.DECIDIR para el flujo de la pantalla de cotizaciones.", "ModuloId": "COTIZACIONES", "Orden": 9 },
 
     { "Codigo": "CATALOGOS.VER", "Nombre": "Ver catalogos", "Descripcion": "Productos, activos, unidades, precios, tipos de servicio.", "ModuloId": "CATALOGOS", "Orden": 1 },
     { "Codigo": "CATALOGOS.EDITAR", "Nombre": "Editar catalogos", "ModuloId": "CATALOGOS", "Orden": 2 },
@@ -26,6 +27,8 @@
     { "Codigo": "PLANTILLAS.EDITAR", "Nombre": "Editar plantillas", "Descripcion": "Alta y edicion de plantillas, incluidas sus lineas de producto, servicio y equipo.", "ModuloId": "PLANTILLAS", "Orden": 2 },
     { "Codigo": "PLANTILLAS.COPIAR", "Nombre": "Copiar plantillas", "Descripcion": "Duplicar una plantilla con todas sus lineas.", "ModuloId": "PLANTILLAS", "Orden": 3 },
     { "Codigo": "PLANTILLAS.ELIMINAR", "Nombre": "Dar de baja plantillas", "Descripcion": "Baja logica; la plantilla y sus lineas se conservan en la base.", "ModuloId": "PLANTILLAS", "Orden": 4 },
+    { "Codigo": "PLANTILLAS.APROBAR", "Nombre": "Aprobar plantillas", "Descripcion": "Aprueba y bloquea la plantilla. Se separa de EDITAR para que quien la prepara no sea necesariamente quien la cierra.", "ModuloId": "PLANTILLAS", "Orden": 5 },
+    { "Codigo": "PLANTILLAS.DESBLOQUEAR", "Nombre": "Autorizar desbloqueo de plantillas", "Descripcion": "Genera el token de un solo uso que permite editar una plantilla aprobada; no lo consume.", "ModuloId": "PLANTILLAS", "Orden": 6 },
 
     { "Codigo": "VISITAS.VER", "Nombre": "Ver visitas", "Descripcion": "Ver la agenda y el detalle de las visitas programadas.", "ModuloId": "VISITAS", "Orden": 1 },
     { "Codigo": "VISITAS.EDITAR", "Nombre": "Editar visitas", "Descripcion": "Programar y editar visitas, asignar tecnicos y plantilla.", "ModuloId": "VISITAS", "Orden": 2 },
@@ -43,6 +46,7 @@
     { "Codigo": "REQUISAS.EDITAR", "Nombre": "Editar requisas", "Descripcion": "Nueva desde orden y edicion de cabecera, lineas y tecnicos solo mientras la requisa esta en GE.", "ModuloId": "REQUISAS", "Orden": 2 },
     { "Codigo": "REQUISAS.ANULAR", "Nombre": "Anular requisas", "Descripcion": "Invoca SINCO_ANULAR_ORDENES_DE_TRABAJO desde la orden relacionada.", "ModuloId": "REQUISAS", "Orden": 3 },
     { "Codigo": "REQUISAS.IMPRIMIR", "Nombre": "Imprimir requisas", "Descripcion": "Generar el PDF de la requisa desde la API con el SP legacy.", "ModuloId": "REQUISAS", "Orden": 4 },
+    { "Codigo": "REQUISAS.DESBLOQUEAR", "Nombre": "Autorizar desbloqueo de requisas", "Descripcion": "Genera el token de un solo uso para editar una requisa aprobada; se usa en el Bloque C.", "ModuloId": "REQUISAS", "Orden": 5 },
 
     { "Codigo": "INVENTARIO.VER", "Nombre": "Ver documentos de inventario", "Descripcion": "Ver el listado y el detalle por articulo de Documento_Inv sobre las tablas legacy.", "ModuloId": "INVENTARIO", "Orden": 1 },
     { "Codigo": "INVENTARIO.EDITAR", "Nombre": "Generar documentos de inventario", "Descripcion": "Invoca SINCO_GENERA_DOCINV_EXACTUS desde una requisa en GE.", "ModuloId": "INVENTARIO", "Orden": 2 },

@@ -94,6 +94,37 @@ public sealed class PlantillasController : ControllerBase
         return ApiResponse<object>.SinContenido().AHttpSinCuerpo();
     }
 
+    /// <summary>Aprueba y bloquea. Aprobar una plantilla desbloqueada vuelve a enllavarla.</summary>
+    [HttpPost("{plantilla:long}/aprobar")]
+    [Authorize("PLANTILLAS.APROBAR")]
+    public async Task<IResult> Aprobar(long plantilla, CancellationToken cancellationToken)
+    {
+        var estado = await _servicio.AprobarAsync(plantilla, cancellationToken);
+        return ApiResponse<PlantillaEstadoResponse>.Ok(AEstado(estado)).AHttp();
+    }
+
+    /// <summary>Emitir el token: lo hace un rol con DESBLOQUEAR, no quien edita.</summary>
+    [HttpPost("{plantilla:long}/autorizar-desbloqueo")]
+    [Authorize("PLANTILLAS.DESBLOQUEAR")]
+    public async Task<IResult> AutorizarDesbloqueo(long plantilla, CancellationToken cancellationToken)
+    {
+        var autorizado = await _servicio.AutorizarDesbloqueoAsync(plantilla, cancellationToken);
+        return ApiResponse<AutorizarDesbloqueoPlantillaResponse>.Ok(new(
+            autorizado.Id, autorizado.Token, autorizado.ExpiraUtc)).AHttp();
+    }
+
+    /// <summary>Consumir el token: quien edita necesita PLANTILLAS.EDITAR.</summary>
+    [HttpPost("{plantilla:long}/desbloquear")]
+    [Authorize("PLANTILLAS.EDITAR")]
+    public async Task<IResult> Desbloquear(
+        long plantilla,
+        [FromBody] DesbloquearPlantillaRequest request,
+        CancellationToken cancellationToken)
+    {
+        var estado = await _servicio.DesbloquearAsync(plantilla, request.Token, cancellationToken);
+        return ApiResponse<PlantillaEstadoResponse>.Ok(AEstado(estado)).AHttp();
+    }
+
     // ── Mapas ────────────────────────────────────────────────────────────────────
 
     private static PlantillaResumenResponse AResumen(PlantillaResumen r) => new(
@@ -108,7 +139,14 @@ public sealed class PlantillasController : ControllerBase
         r.Cabecera.UsuarioCreacion,
         r.Detalles,
         r.Servicios,
-        r.Equipos);
+        r.Equipos,
+        r.Estado.Estado,
+        r.Estado.Aprobada,
+        r.Estado.Desbloqueada,
+        r.Estado.AprobadaUtc,
+        r.Estado.AprobadaPor,
+        r.Estado.DesbloqueadaUtc,
+        r.Estado.DesbloqueadaPor);
 
     private static PlantillaResponse AResponse(PlantillaCompleta p) => new(
         p.Cabecera.Plantilla,
@@ -153,7 +191,23 @@ public sealed class PlantillasController : ControllerBase
             e.Plantilla,
             e.Consecutivo,
             e.CodigoEquipo,
-            e.Utilizado)).ToList());
+            e.Utilizado)).ToList(),
+        p.Estado.Estado,
+        p.Estado.Aprobada,
+        p.Estado.Desbloqueada,
+        p.Estado.AprobadaUtc,
+        p.Estado.AprobadaPor,
+        p.Estado.DesbloqueadaUtc,
+        p.Estado.DesbloqueadaPor);
+
+    private static PlantillaEstadoResponse AEstado(PlantillaEstadoInfo e) => new(
+        e.Estado,
+        e.Aprobada,
+        e.Desbloqueada,
+        e.AprobadaUtc,
+        e.AprobadaPor,
+        e.DesbloqueadaUtc,
+        e.DesbloqueadaPor);
 
     private static PlantillaGuardar AGuardar(CrearPlantillaRequest r, bool activo) => new(
         r.Cliente,

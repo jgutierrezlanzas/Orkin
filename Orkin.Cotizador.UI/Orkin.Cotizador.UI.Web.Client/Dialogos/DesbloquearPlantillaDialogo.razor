@@ -1,0 +1,42 @@
+@* Consumir el token autorizado por otro rol. Quien confirma necesita PLANTILLAS.EDITAR. *@
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">
+            La plantilla @Plantilla está aprobada y bloqueada. Ingrese el token autorizado para
+            poder editarla. El token es de un solo uso.
+        </MudText>
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_token" Label="Token de desbloqueo (6 dígitos)"
+                          Placeholder="000000" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Required="true"
+                          RequiredError="El token es obligatorio" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Cancelar">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Confirmar">Desbloquear</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialogo { get; set; } = null!;
+
+    [Parameter] public long Plantilla { get; set; }
+
+    private MudForm _form = null!;
+    private string _token = string.Empty;
+
+    private async Task Confirmar()
+    {
+        await _form.Validate();
+        if (!_form.IsValid)
+        {
+            return;
+        }
+
+        Dialogo.Close(DialogResult.Ok(_token.Trim()));
+    }
+
+    private void Cancelar() => Dialogo.Cancel();
+}

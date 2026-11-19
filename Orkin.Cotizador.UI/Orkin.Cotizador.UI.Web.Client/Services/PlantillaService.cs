@@ -102,4 +102,24 @@ public sealed class PlantillaService
         var response = await _http.DeleteAsync($"api/plantillas/{plantilla}");
         return response.IsSuccessStatusCode;
     }
+
+    public async Task<ApiResponse<PlantillaEstadoModel>?> AprobarAsync(long plantilla)
+    {
+        var response = await _http.PostAsJsonAsync($"api/plantillas/{plantilla}/aprobar", new { });
+        return await response.Content.ReadFromJsonAsync<ApiResponse<PlantillaEstadoModel>>();
+    }
+
+    public async Task<ApiResponse<AutorizarDesbloqueoPlantillaModel>?> AutorizarDesbloqueoAsync(long plantilla)
+    {
+        var response = await _http.PostAsJsonAsync(
+            $"api/plantillas/{plantilla}/autorizar-desbloqueo", new { });
+        return await response.Content.ReadFromJsonAsync<ApiResponse<AutorizarDesbloqueoPlantillaModel>>();
+    }
+
+    public async Task<ApiResponse<PlantillaEstadoModel>?> DesbloquearAsync(long plantilla, string token)
+    {
+        var response = await _http.PostAsJsonAsync(
+            $"api/plantillas/{plantilla}/desbloquear", new { Token = token });
+        return await response.Content.ReadFromJsonAsync<ApiResponse<PlantillaEstadoModel>>();
+    }
 }

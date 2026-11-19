@@ -1,4 +1,9 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+
 using Microsoft.EntityFrameworkCore;
+using Orkin.Cotizador.Core.Domain.Catalogos;
 using Orkin.Cotizador.Core.Domain.Comun;
 using Orkin.Cotizador.Core.Domain.Entidades;
 using Orkin.Cotizador.Core.Infrastructure.Persistence;
@@ -11,7 +16,8 @@ public sealed record PlantillaResumen(
     int Detalles,
     int Servicios,
     int Equipos,
-    string? ClienteNombre);
+    string? ClienteNombre,
+    PlantillaEstadoInfo Estado);
 
 /// <summary>Una plantilla completa: cabecera legacy y sus tres colecciones en las tablas originales.</summary>
 public sealed record PlantillaCompleta(
@@ -19,7 +25,30 @@ public sealed record PlantillaCompleta(
     IReadOnlyList<PlantillaOrdenTrabajoDetalle> Detalles,
     IReadOnlyList<PlantillaOrdenTrabajoServicio> Servicios,
     IReadOnlyList<PlantillaOrdenTrabajoEquipos> Equipos,
-    string? ClienteNombre);
+    string? ClienteNombre,
+    PlantillaEstadoInfo Estado);
+
+/// <summary>
+/// Estado calculado de una plantilla. <c>Bloqueada</c> no se persiste: es la combinación de
+/// aprobación y desbloqueo. Las plantillas sin fila propia están pendientes y son editables.
+/// </summary>
+public sealed record PlantillaEstadoInfo(
+    bool Aprobada,
+    bool Desbloqueada,
+    DateTime? AprobadaUtc,
+    string? AprobadaPor,
+    DateTime? DesbloqueadaUtc,
+    string? DesbloqueadaPor)
+{
+    public static PlantillaEstadoInfo Pendiente { get; } = new(false, false, null, null, null, null);
+
+    public bool Bloqueada => Aprobada && !Desbloqueada;
+
+    public string Estado => Desbloqueada ? "DESBLOQUEADA" : Aprobada ? "BLOQUEADA" : "PENDIENTE";
+}
+
+/// <summary>Resultado de autorizar un desbloqueo. El token claro se entrega una sola vez.</summary>
+public sealed record PlantillaDesbloqueoAutorizado(Guid Id, string Token, DateTime ExpiraUtc);
 
 /// <summary>Datos editables de una plantilla. Las claves (<c>PLANTILLA</c>, <c>CONSECUTIVO</c>) las
 /// asigna el servicio, igual que hacía <c>PlantillasRepository</c> con <c>MAX + 1</c>.</summary>
@@ -52,6 +81,20 @@ public sealed class PlantillaService
     private const string ActivoCorto = "S";
     private const string ActivoSi = "SI";
     private const string ActivoNo = "NO";
+
+    // Códigos de dbo.AccionAuditoriaCatalogo. La semilla es la fuente de verdad; este servicio
+    // solo nombra la intención y ResolverAccionId traduce el código al tinyint de la fila.
+    private const string AccionAprobado = "APROBADO";
+    private const string AccionDesbloqueoAutorizado = "DESBLOQUEO_AUTORIZADO";
+    private const string AccionDesbloqueado = "DESBLOQUEADO";
+
+    /// <summary>
+    /// Seis dígitos son cómodos de transcribir, pero solo tienen un millón de combinaciones.
+    /// Por eso la vigencia es corta y además hay un tope de intentos.
+    /// </summary>
+    private static readonly TimeSpan VigenciaToken = TimeSpan.FromMinutes(10);
+
+    private const int MaxIntentosToken = 5;
 
     private readonly CotizadorDbContext _contexto;
     private readonly IContextoUsuario _usuario;
@@ -112,6 +155,7 @@ public sealed class PlantillaService
         var detalles = await ConteoDetallesAsync(desde, hasta, cancellationToken);
         var servicios = await ConteoServiciosAsync(desde, hasta, cancellationToken);
         var equipos = await ConteoEquiposAsync(desde, hasta, cancellationToken);
+        var estados = await EstadosRangoAsync(desde, hasta, cancellationToken);
 
         var nombresCliente = await NombresClienteAsync(
             cabeceras.Select(p => p.Cliente).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(),
@@ -122,7 +166,8 @@ public sealed class PlantillaService
             detalles.GetValueOrDefault(p.Plantilla),
             servicios.GetValueOrDefault(p.Plantilla),
             equipos.GetValueOrDefault(p.Plantilla),
-            p.Cliente is null ? null : nombresCliente.GetValueOrDefault(p.Cliente.Trim()))).ToList();
+            p.Cliente is null ? null : nombresCliente.GetValueOrDefault(p.Cliente.Trim()),
+            estados.GetValueOrDefault(p.Plantilla) ?? PlantillaEstadoInfo.Pendiente)).ToList();
     }
 
     public async Task<PlantillaCompleta?> ObtenerAsync(
@@ -186,6 +231,7 @@ public sealed class PlantillaService
             .FirstOrDefaultAsync(p => p.Plantilla == plantilla, cancellationToken)
             ?? throw new InvalidOperationException($"No existe la plantilla {plantilla}.");
 
+        await ValidarEditableAsync(plantilla, cancellationToken);
         await ValidarAsync(datos, await CompletaAsync(cabecera, cancellationToken), cancellationToken);
 
         cabecera.Cliente = Limite(datos.Cliente, 20);
@@ -217,6 +263,8 @@ public sealed class PlantillaService
     {
         var original = await ObtenerAsync(plantilla, cancellationToken)
             ?? throw new InvalidOperationException($"No existe la plantilla {plantilla}.");
+
+        await ValidarEditableAsync(plantilla, cancellationToken);
 
         var datos = new PlantillaGuardar(
             original.Cabecera.Cliente,
@@ -275,7 +323,295 @@ public sealed class PlantillaService
         await _contexto.SaveChangesAsync(cancellationToken);
     }
 
+    // ── Aprobación, bloqueo y desbloqueo autorizado ───────────────────────────────
+
+    /// <summary>
+    /// Aprueba la plantilla y la enllava. Aprobar de nuevo una plantilla desbloqueada vuelve a
+    /// bloquearla y revoca cualquier token que no se hubiera usado.
+    /// </summary>
+    public async Task<PlantillaEstadoInfo> AprobarAsync(
+        long plantilla,
+        CancellationToken cancellationToken = default)
+    {
+        await RequerirPlantillaAsync(plantilla, cancellationToken);
+
+        var ahora = DateTime.UtcNow;
+        var estado = await _contexto.PlantillaEstado
+            .FirstOrDefaultAsync(e => e.Plantilla == plantilla, cancellationToken);
+
+        if (estado is null)
+        {
+            estado = new PlantillaEstado { Plantilla = plantilla };
+            _contexto.PlantillaEstado.Add(estado);
+        }
+
+        estado.Aprobada = true;
+        estado.Desbloqueada = false;
+        estado.AprobadaUtc = ahora;
+        estado.AprobadaPor = UsuarioCreacion();
+
+        await RevocarTokensAsync(plantilla, ahora, cancellationToken);
+        await RegistrarAuditoriaAsync(
+            AccionAprobado, plantilla, "Plantilla aprobada; queda bloqueada.", ahora, cancellationToken);
+
+        await _contexto.SaveChangesAsync(cancellationToken);
+        return AInfo(estado);
+    }
+
+    /// <summary>
+    /// Emite un token de un solo uso para desbloquear una plantilla aprobada. Quien lo genera
+    /// tiene <c>PLANTILLAS.DESBLOQUEAR</c>; quien lo consume necesita <c>PLANTILLAS.EDITAR</c>.
+    /// </summary>
+    public async Task<PlantillaDesbloqueoAutorizado> AutorizarDesbloqueoAsync(
+        long plantilla,
+        CancellationToken cancellationToken = default)
+    {
+        await RequerirPlantillaAsync(plantilla, cancellationToken);
+
+        var estado = await EstadoAsync(plantilla, cancellationToken) ?? PlantillaEstadoInfo.Pendiente;
+        if (!estado.Aprobada)
+        {
+            throw new InvalidOperationException(
+                "La plantilla todavía no fue aprobada; no hay nada que desbloquear.");
+        }
+
+        if (estado.Desbloqueada)
+        {
+            throw new InvalidOperationException(
+                "La plantilla ya está desbloqueada. Apruébela de nuevo para volver a bloquearla.");
+        }
+
+        var ahora = DateTime.UtcNow;
+        await RevocarTokensAsync(plantilla, ahora, cancellationToken);
+
+        // Seis dígitos, con cero a la izquierda: 000000..999999. RandomNumberGenerator evita
+        // el sesgo de Random.Next y Convert.ToHexString sigue guardando solo la huella.
+        var token = RandomNumberGenerator.GetInt32(0, 1_000_000)
+            .ToString("D6", CultureInfo.InvariantCulture);
+        var fila = new PlantillaDesbloqueoToken
+        {
+            Id = Guid.NewGuid(),
+            Plantilla = plantilla,
+            TokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))),
+            CreadoUtc = ahora,
+            ExpiraUtc = ahora.Add(VigenciaToken),
+            CreadoPor = UsuarioCreacion()
+        };
+        _contexto.PlantillaDesbloqueoToken.Add(fila);
+
+        await RegistrarAuditoriaAsync(
+            AccionDesbloqueoAutorizado,
+            plantilla,
+            "Autorizado el desbloqueo de la plantilla; token de un solo uso.",
+            ahora,
+            cancellationToken);
+
+        await _contexto.SaveChangesAsync(cancellationToken);
+        return new PlantillaDesbloqueoAutorizado(fila.Id, token, fila.ExpiraUtc);
+    }
+
+    /// <summary>
+    /// Consume el token y permite editar la plantilla. No la aprueba ni la desbloquea "para
+    /// siempre": al volver a aprobarla se enllava de nuevo.
+    /// </summary>
+    public async Task<PlantillaEstadoInfo> DesbloquearAsync(
+        long plantilla,
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new InvalidOperationException("El token de desbloqueo es obligatorio.");
+        }
+
+        await RequerirPlantillaAsync(plantilla, cancellationToken);
+
+        var ahora = DateTime.UtcNow;
+
+        // Se busca el token vigente de la plantilla, no por hash: así se puede contar un intento
+        // fallido. Al emitir uno nuevo se revocan los anteriores, así que hay a lo sumo uno.
+        var fila = await _contexto.PlantillaDesbloqueoToken
+            .Where(t => t.Plantilla == plantilla && t.ConsumidoUtc == null && t.RevocadoUtc == null)
+            .OrderByDescending(t => t.CreadoUtc)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException(
+                "No hay un token vigente para esta plantilla; solicite uno nuevo.");
+
+        if (fila.ExpiraUtc <= ahora)
+        {
+            throw new InvalidOperationException("Ese token venció; solicite uno nuevo.");
+        }
+
+        var hash = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(token.Trim())));
+        var coincide = CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(hash), Encoding.UTF8.GetBytes(fila.TokenHash));
+
+        if (!coincide)
+        {
+            fila.Intentos++;
+            if (fila.Intentos >= MaxIntentosToken)
+            {
+                fila.RevocadoUtc = ahora;
+                fila.RevocadoPor = "LIMITE_INTENTOS";
+            }
+
+            await _contexto.SaveChangesAsync(cancellationToken);
+            throw new InvalidOperationException(
+                fila.Intentos >= MaxIntentosToken
+                    ? "Demasiados intentos fallidos; solicite un token nuevo."
+                    : $"Token incorrecto. Le quedan {MaxIntentosToken - fila.Intentos} intentos.");
+        }
+
+        var estado = await _contexto.PlantillaEstado
+            .FirstOrDefaultAsync(e => e.Plantilla == plantilla, cancellationToken);
+
+        if (estado is null || !estado.Aprobada)
+        {
+            throw new InvalidOperationException("La plantilla no está aprobada.");
+        }
+
+        if (estado.Desbloqueada)
+        {
+            throw new InvalidOperationException("La plantilla ya está desbloqueada.");
+        }
+
+        fila.ConsumidoUtc = ahora;
+        fila.ConsumidoPor = UsuarioCreacion();
+        estado.Desbloqueada = true;
+        estado.DesbloqueadaUtc = ahora;
+        estado.DesbloqueadaPor = UsuarioCreacion();
+
+        await RegistrarAuditoriaAsync(
+            AccionDesbloqueado,
+            plantilla,
+            "Token de desbloqueo consumido; la plantilla vuelve a ser editable.",
+            ahora,
+            cancellationToken);
+
+        await _contexto.SaveChangesAsync(cancellationToken);
+        return AInfo(estado);
+    }
+
     // ── Internos ──────────────────────────────────────────────────────────────────
+
+    private async Task RequerirPlantillaAsync(
+        long plantilla,
+        CancellationToken cancellationToken)
+    {
+        if (!await _contexto.PlantillaOrdenTrabajo
+                .AnyAsync(p => p.Plantilla == plantilla, cancellationToken))
+        {
+            throw new InvalidOperationException($"No existe la plantilla {plantilla}.");
+        }
+    }
+
+    /// <summary>El bloqueo se valida también en el servicio: un botón escondido no es una regla.</summary>
+    private async Task ValidarEditableAsync(
+        long plantilla,
+        CancellationToken cancellationToken)
+    {
+        var estado = await EstadoAsync(plantilla, cancellationToken);
+        if (estado?.Bloqueada == true)
+        {
+            throw new InvalidOperationException(
+                $"La plantilla {plantilla} está aprobada y bloqueada. " +
+                "Solicite un desbloqueo autorizado para editarla.");
+        }
+    }
+
+    private async Task<PlantillaEstadoInfo?> EstadoAsync(
+        long plantilla,
+        CancellationToken cancellationToken)
+    {
+        var estado = await _contexto.PlantillaEstado
+            .AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Plantilla == plantilla, cancellationToken);
+        return estado is null ? null : AInfo(estado);
+    }
+
+    private async Task<IReadOnlyDictionary<long, PlantillaEstadoInfo>> EstadosRangoAsync(
+        int desde,
+        int hasta,
+        CancellationToken cancellationToken)
+    {
+        // Mismo criterio que los conteos de hijos: rango en SQL en vez de IN con 3.503 ids.
+        var filas = await _contexto.PlantillaEstado
+            .AsNoTracking()
+            .Where(e => e.Plantilla >= desde && e.Plantilla <= hasta)
+            .ToListAsync(cancellationToken);
+        return filas.ToDictionary(e => e.Plantilla, AInfo);
+    }
+
+    private static PlantillaEstadoInfo AInfo(PlantillaEstado e) => new(
+        e.Aprobada,
+        e.Desbloqueada,
+        e.AprobadaUtc,
+        e.AprobadaPor,
+        e.DesbloqueadaUtc,
+        e.DesbloqueadaPor);
+
+    private async Task RevocarTokensAsync(
+        long plantilla,
+        DateTime ahora,
+        CancellationToken cancellationToken)
+    {
+        var vigentes = await _contexto.PlantillaDesbloqueoToken
+            .Where(t => t.Plantilla == plantilla && t.ConsumidoUtc == null && t.RevocadoUtc == null)
+            .ToListAsync(cancellationToken);
+
+        foreach (var token in vigentes)
+        {
+            token.RevocadoUtc = ahora;
+            token.RevocadoPor = UsuarioCreacion();
+        }
+    }
+
+    /// <summary>
+    /// Escribe la intención en <c>aud.RegistroAuditoria</c>. El interceptor no audita
+    /// <c>PlantillaEstado</c> por <c>EntityState</c>, así que este es el único relato del hecho.
+    /// </summary>
+    private async Task RegistrarAuditoriaAsync(
+        string codigoAccion,
+        long plantilla,
+        string motivo,
+        DateTime ahora,
+        CancellationToken cancellationToken)
+    {
+        var accion = await _contexto.AccionAuditoriaCatalogo
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Codigo == codigoAccion, cancellationToken)
+            ?? throw new CatalogoNoResueltoException(nameof(AccionAuditoriaCatalogo), codigoAccion);
+
+        _contexto.RegistroAuditoria.Add(new RegistroAuditoria
+        {
+            Entidad = nameof(PlantillaOrdenTrabajo),
+            EntidadId = GuidParaPlantilla(plantilla),
+            AccionId = accion.Id,
+            UsuarioId = _usuario.UsuarioId,
+            NombreUsuario = _usuario.NombreUsuario,
+            FechaUtc = ahora,
+            Ip = _usuario.Ip,
+            Agente = _usuario.Agente is { Length: > 300 } agente ? agente[..300] : _usuario.Agente,
+            TraceId = _usuario.TraceId is { Length: > 64 } traza ? traza[..64] : _usuario.TraceId,
+            Motivo = motivo
+        });
+    }
+
+    /// <summary>
+    /// La bitácora exige un <c>Guid</c> y la plantilla tiene clave <c>long</c>. Se deriva uno
+    /// determinista para que la misma plantilla apunte siempre al mismo <c>EntidadId</c>.
+    /// </summary>
+    private static Guid GuidParaPlantilla(long plantilla)
+    {
+        var bytes = new byte[16];
+        BitConverter.GetBytes(plantilla).CopyTo(bytes, 0);
+        bytes[8] = (byte)'P';
+        bytes[9] = (byte)'L';
+        bytes[10] = (byte)'A';
+        bytes[11] = (byte)'N';
+        return new Guid(bytes);
+    }
 
     private async Task<PlantillaCompleta> CompletaAsync(
         PlantillaOrdenTrabajo cabecera,
@@ -306,7 +642,8 @@ public sealed class PlantillaService
             nombreCliente = nombres.GetValueOrDefault(cabecera.Cliente.Trim());
         }
 
-        return new PlantillaCompleta(cabecera, detalles, servicios, equipos, nombreCliente);
+        var estado = await EstadoAsync(cabecera.Plantilla, cancellationToken) ?? PlantillaEstadoInfo.Pendiente;
+        return new PlantillaCompleta(cabecera, detalles, servicios, equipos, nombreCliente, estado);
     }
 
     private async Task<int> GuardarHijosAsync(
