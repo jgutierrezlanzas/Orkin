@@ -37,7 +37,9 @@
                  Style="@Style"
                  Immediate="true"
                  DebounceInterval="150"
-                 MaxItems="@TopeResultados" />
+                 MaxItems="@TopeResultados"
+                 Required="@Required"
+                 RequiredError="@RequiredError" />
 
 @code {
     /// <summary>Los elementos elegibles. La búsqueda filtra sobre esta lista en memoria.</summary>
@@ -89,6 +91,14 @@
 
     [Parameter]
     public bool Disabled { get; set; }
+
+    /// <summary>Marca el campo como obligatorio dentro de un EditForm; se reenvía al autocompletar.</summary>
+    [Parameter]
+    public bool Required { get; set; }
+
+    /// <summary>Mensaje que muestra MudBlazor cuando el campo obligatorio queda vacío.</summary>
+    [Parameter]
+    public string? RequiredError { get; set; }
 
     /// <summary>
     /// Nombre legible del valor actual cuando ya no está en la lista — el clásico: la categoría
