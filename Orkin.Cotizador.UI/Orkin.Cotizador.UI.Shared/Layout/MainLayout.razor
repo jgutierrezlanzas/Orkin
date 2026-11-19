@@ -58,7 +58,7 @@
                     @* Catálogos del ERP en vivo (D-24): mismas opciones del submenú legacy
                        (FrmprincipalCatalogos) más las que consume el cotizador. Se presentan
                        como grillas de solo lectura; no hay tablas espejo ni carga local. *@
-                    <MudNavGroup Title="Catálogos" Icon="@Icons.Material.Filled.List" Expanded="true">
+                    <MudNavGroup Title="Catálogos" Icon="@Icons.Material.Filled.List" Expanded="false">
                         <MudNavLink Href="/catalogos/clientes" Icon="@Icons.Material.Filled.People">Clientes</MudNavLink>
                         <MudNavLink Href="/catalogos/articulos" Icon="@Icons.Material.Filled.Inventory">Artículos</MudNavLink>
                         <MudNavLink Href="/catalogos/unidades-medida" Icon="@Icons.Material.Filled.Numbers">Unidades de medida</MudNavLink>
@@ -120,7 +120,7 @@
                    llegar a su página, y no tendría por dónde si el grupo dependiera de ADMIN. *@
                 @if (EsAdmin || TienePermiso("AUDITORIA.VER"))
                 {
-                    <MudNavGroup Title="Administración" Icon="@Icons.Material.Filled.Settings" Expanded="true">
+                    <MudNavGroup Title="Administración" Icon="@Icons.Material.Filled.Settings" Expanded="false">
                         @if (TienePermiso("ADMIN.USUARIOS"))
                         {
                             <MudNavLink Href="/administracion/usuarios" Icon="@Icons.Material.Filled.ManageAccounts">Usuarios</MudNavLink>
