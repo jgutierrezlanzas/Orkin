@@ -73,37 +73,52 @@
                          Color="@ColorEstado(context.Estado)">@context.Estado</MudChip>
             </MudTd>
             <MudTd>
-                @if (_puedeEditar && !context.Bloqueada)
-                {
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
-                                   OnClick="@(() => Editar(context))" aria-label="Editar" />
-                }
-                @if (_puedeCopiar && !context.Bloqueada)
-                {
-                    <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" Color="Color.Secondary"
-                                   OnClick="@(() => Copiar(context))" aria-label="Copiar" />
-                }
-                @if (_puedeAprobar && (!context.Aprobada || context.Desbloqueada))
-                {
-                    <MudIconButton Icon="@Icons.Material.Filled.Lock" Size="Size.Small" Color="Color.Success"
-                                   OnClick="@(() => Aprobar(context))"
-                                   aria-label="@(context.Desbloqueada ? "Volver a bloquear" : "Aprobar")" />
-                }
-                @if (_puedeDesbloquear && context.Bloqueada)
-                {
-                    <MudIconButton Icon="@Icons.Material.Filled.Key" Size="Size.Small" Color="Color.Warning"
-                                   OnClick="@(() => AutorizarDesbloqueo(context))" aria-label="Autorizar desbloqueo" />
-                }
-                @if (_puedeEditar && context.Bloqueada)
-                {
-                    <MudIconButton Icon="@Icons.Material.Filled.LockOpen" Size="Size.Small" Color="Color.Warning"
-                                   OnClick="@(() => Desbloquear(context))" aria-label="Desbloquear con token" />
-                }
-                @if (_puedeEliminar && context.Activo == "SI")
-                {
-                    <MudIconButton Icon="@Icons.Material.Filled.Archive" Size="Size.Small" Color="Color.Error"
-                                   OnClick="@(() => DarDeBaja(context))" aria-label="Dar de baja" />
-                }
+                <div class="d-flex flex-wrap gap-1">
+                    @if (_puedeEditar && !context.Bloqueada)
+                    {
+                        <MudTooltip Text="Editar plantilla">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                                           OnClick="@(() => Editar(context))" aria-label="Editar" />
+                        </MudTooltip>
+                    }
+                    @if (_puedeCopiar && !context.Bloqueada)
+                    {
+                        <MudTooltip Text="Copiar plantilla">
+                            <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" Color="Color.Secondary"
+                                           OnClick="@(() => Copiar(context))" aria-label="Copiar" />
+                        </MudTooltip>
+                    }
+                    @if (_puedeAprobar && (!context.Aprobada || context.Desbloqueada))
+                    {
+                        <MudTooltip Text="@(context.Desbloqueada ? "Volver a bloquear (aprobar de nuevo)" : "Aprobar plantilla")">
+                            <MudIconButton Icon="@(context.Desbloqueada ? Icons.Material.Filled.Lock : Icons.Material.Filled.CheckCircle)"
+                                           Size="Size.Small" Color="Color.Success"
+                                           OnClick="@(() => Aprobar(context))"
+                                           aria-label="@(context.Desbloqueada ? "Volver a bloquear" : "Aprobar")" />
+                        </MudTooltip>
+                    }
+                    @if (_puedeDesbloquear && context.Bloqueada)
+                    {
+                        <MudTooltip Text="Autorizar desbloqueo">
+                            <MudIconButton Icon="@Icons.Material.Filled.VpnKey" Size="Size.Small" Color="Color.Warning"
+                                           OnClick="@(() => AutorizarDesbloqueo(context))" aria-label="Autorizar desbloqueo" />
+                        </MudTooltip>
+                    }
+                    @if (_puedeEditar && context.Bloqueada)
+                    {
+                        <MudTooltip Text="Desbloquear con token">
+                            <MudIconButton Icon="@Icons.Material.Filled.LockOpen" Size="Size.Small" Color="Color.Warning"
+                                           OnClick="@(() => Desbloquear(context))" aria-label="Desbloquear con token" />
+                        </MudTooltip>
+                    }
+                    @if (_puedeEliminar && context.Activo == "SI")
+                    {
+                        <MudTooltip Text="Dar de baja plantilla">
+                            <MudIconButton Icon="@Icons.Material.Filled.Block" Size="Size.Small" Color="Color.Error"
+                                           OnClick="@(() => DarDeBaja(context))" aria-label="Dar de baja" />
+                        </MudTooltip>
+                    }
+                </div>
             </MudTd>
         </RowTemplate>
         <PagerContent>
