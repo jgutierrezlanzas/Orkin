@@ -580,19 +580,24 @@
             ? a.IdBorrador == b.IdBorrador
             : a.IdVisita == b.IdVisita;
 
-    private void CambiarMes(int delta)
+    private async Task CambiarMes(int delta)
     {
         var primero = new DateTime(MesActual.Year, MesActual.Month, 1).AddMonths(delta);
         _rango = new DateRange(primero, primero.AddMonths(1).AddDays(-1));
-        _ = Cargar();
+
+        //await para que Blazor repinte después de cargar: si se dispara sin esperar, la API trae
+        //las visitas del mes nuevo pero el calendario sigue mostrando el mes anterior vacío.
+        await Cargar();
     }
 
-    private void Hoy()
+    private async Task Hoy()
     {
         var hoy = DateTime.Today;
         _rango = new DateRange(new DateTime(hoy.Year, hoy.Month, 1),
             new DateTime(hoy.Year, hoy.Month, DateTime.DaysInMonth(hoy.Year, hoy.Month)));
-        _ = Cargar();
+
+        // Mismo motivo que CambiarMes: el cambio de rango debe terminar de cargar antes de pintar.
+        await Cargar();
     }
 
     private List<VisitaModel> VisitasDelDia(DateTime dia)
