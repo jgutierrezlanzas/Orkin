@@ -134,41 +134,43 @@
             <MudTd DataLabel="Técnicos">@context.Tecnicos</MudTd>
             <MudTd DataLabel="Instrucciones">@context.Instrucciones</MudTd>
             <MudTd>
-                @if (_puedeEditar && !context.Bloqueada && context.Estado != "AN")
-                {
-                    <MudTooltip Text="@(context.Estado == "AP" ? "Editar requisa aprobada desbloqueada con token" : "Editar cabecera, líneas y técnicos (solo en GE)")">
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
-                                       OnClick="@(() => Editar(context))" aria-label="Editar" />
-                    </MudTooltip>
-                }
-                @if (_puedeDesbloquear && context.Bloqueada)
-                {
-                    <MudTooltip Text="Autorizar el desbloqueo de la requisa aprobada (token de 6 dígitos)">
-                        <MudIconButton Icon="@Icons.Material.Filled.Key" Size="Size.Small" Color="Color.Warning"
-                                       OnClick="@(() => AutorizarDesbloqueo(context))" aria-label="Autorizar desbloqueo" />
-                    </MudTooltip>
-                }
-                @if (_puedeEditar && context.Bloqueada)
-                {
-                    <MudTooltip Text="Desbloquear con el token autorizado para poder editar">
-                        <MudIconButton Icon="@Icons.Material.Filled.LockOpen" Size="Size.Small" Color="Color.Warning"
-                                       OnClick="@(() => Desbloquear(context))" aria-label="Desbloquear con token" />
-                    </MudTooltip>
-                }
-                @if (_puedeAnular && context.Estado != "AN")
-                {
-                    <MudTooltip Text="Anular requisa desde su orden">
-                        <MudIconButton Icon="@Icons.Material.Filled.Block" Size="Size.Small" Color="Color.Error"
-                                       OnClick="@(() => Anular(context))" aria-label="Anular" />
-                    </MudTooltip>
-                }
-                @if (_puedeImprimir)
-                {
-                    <MudTooltip Text="Genera el PDF de esta requisa.">
-                        <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Color="Color.Info"
-                                       OnClick="@(() => Imprimir(context))" aria-label="Imprimir requisa" />
-                    </MudTooltip>
-                }
+                <div class="d-flex flex-wrap gap-1">
+                    @if (_puedeEditar && !context.Bloqueada && context.Estado != "AN")
+                    {
+                        <MudTooltip Text="@(context.Estado == "AP" ? "Editar requisa aprobada desbloqueada con token" : "Editar cabecera, líneas y técnicos (solo en GE)")">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                                           OnClick="@(() => Editar(context))" aria-label="Editar" />
+                        </MudTooltip>
+                    }
+                    @if (_puedeDesbloquear && context.Bloqueada)
+                    {
+                        <MudTooltip Text="Autorizar el desbloqueo de la requisa aprobada (token de 6 dígitos)">
+                            <MudIconButton Icon="@Icons.Material.Filled.VpnKey" Size="Size.Small" Color="Color.Warning"
+                                           OnClick="@(() => AutorizarDesbloqueo(context))" aria-label="Autorizar desbloqueo" />
+                        </MudTooltip>
+                    }
+                    @if (_puedeEditar && context.Bloqueada)
+                    {
+                        <MudTooltip Text="Desbloquear con el token autorizado para poder editar">
+                            <MudIconButton Icon="@Icons.Material.Filled.LockOpen" Size="Size.Small" Color="Color.Warning"
+                                           OnClick="@(() => Desbloquear(context))" aria-label="Desbloquear con token" />
+                        </MudTooltip>
+                    }
+                    @if (_puedeAnular && context.Estado != "AN")
+                    {
+                        <MudTooltip Text="Anular requisa desde su orden">
+                            <MudIconButton Icon="@Icons.Material.Filled.Block" Size="Size.Small" Color="Color.Error"
+                                           OnClick="@(() => Anular(context))" aria-label="Anular" />
+                        </MudTooltip>
+                    }
+                    @if (_puedeImprimir)
+                    {
+                        <MudTooltip Text="Genera el PDF de esta requisa.">
+                            <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Color="Color.Info"
+                                           OnClick="@(() => Imprimir(context))" aria-label="Imprimir requisa" />
+                        </MudTooltip>
+                    }
+                </div>
             </MudTd>
         </RowTemplate>
         <NoRecordsContent>
