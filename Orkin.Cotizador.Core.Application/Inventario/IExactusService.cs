@@ -40,7 +40,7 @@ public sealed class ExactusService : IExactusService
 
     public const string MensajeGenerado = "Documento de inventario generado satisfactoriamente.";
     public const string MensajeTrasladado =
-        "Documento de inventario trasladado a Exactus satisfactoriamente.";
+        "Documento de inventario trasladado al ERP satisfactoriamente.";
 
     private readonly EjecutorSql _sql;
     private readonly ILogger<ExactusService> _logger;
@@ -72,7 +72,7 @@ public sealed class ExactusService : IExactusService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(documentoInventario);
         return EjecutarAsync(
-            Transferir, "Transferir a Exactus", "@Documento_Inventario", documentoInventario.Trim(),
+            Transferir, "Transferir al ERP", "@Documento_Inventario", documentoInventario.Trim(),
             MensajeTrasladado, cancellationToken);
     }
 

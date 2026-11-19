@@ -23,10 +23,10 @@
                 <MudTextField Value="@Modelo.Referencia" Label="Referencia" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" Lines="2" />
             </MudItem>
             <MudItem xs="12" md="3">
-                <MudTextField Value="@Modelo.Transferido" Label="Transferido a Exactus" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+                <MudTextField Value="@Modelo.Transferido" Label="Transferido al ERP" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
             </MudItem>
             <MudItem xs="12" md="3">
-                <MudTextField Value="@BodegaDescripcion()" Label="Bodega (vvBodegas)" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+                <MudTextField Value="@BodegaDescripcion()" Label="Bodega" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
             </MudItem>
             <MudItem xs="12" md="6">
                 <MudTextField Value="@(Modelo.MensajeSistema ?? string.Empty)" Label="Mensaje del sistema" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
@@ -67,8 +67,7 @@
         </MudTable>
 
         <MudText Typo="Typo.caption" Class="mud-text-secondary mt-3">
-            Nota heredada: el SP de traslado coloca el COSTO_UNITARIO de origen en la columna
-            COSTO_TOTAL_LOCAL de Exactus; se conserva el comportamiento del ERP.
+            Nota: el costo unitario de origen se conserva en el documento transferido al ERP.
         </MudText>
     </DialogContent>
     <DialogActions>

@@ -98,7 +98,7 @@ public sealed class CierreOrdenService
     private const string MensajeSinRequisa =
         "La orden no tiene una requisa generada; no se puede cerrar.";
     private const string MensajeSinDocumento =
-        "La requisa está aprobada pero no tiene documento de inventario; el legacy no permite generarlo.";
+        "La requisa está aprobada pero no tiene documento de inventario; no se puede generar el documento.";
     private const string MensajeNoReleido =
         "No se pudo releer el documento de inventario generado.";
     private const string MensajeNoMarcada =

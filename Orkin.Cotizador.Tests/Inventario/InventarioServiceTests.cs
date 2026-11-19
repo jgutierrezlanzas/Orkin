@@ -37,7 +37,7 @@ public sealed class InventarioServiceTests
             return Error is null
                 ? Task.FromResult(new ExactusResultado(
                     true,
-                    "Documento de inventario trasladado a Exactus satisfactoriamente.",
+                    "Documento de inventario trasladado al ERP satisfactoriamente.",
                     "enviado correctamente"))
                 : throw new InvalidOperationException(Error);
         }

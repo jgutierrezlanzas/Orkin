@@ -13,7 +13,7 @@
         <div>
             <MudText Typo="Typo.h4" Color="Color.Primary">Reportes</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Operación · datasets de los SPs legacy sobre SINCOERPORKIN · PDF generado en la API
+                Consulta, impresión y exportación de reportes
             </MudText>
         </div>
         <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">
@@ -87,14 +87,14 @@
                     </MudGrid>
 
                     <div class="d-flex flex-wrap gap-2 mt-4">
-                        <MudTooltip Text="Ejecuta el SP legacy en solo lectura y muestra hasta 100 filas en el visor">
+                        <MudTooltip Text="Muestra hasta 100 filas en el visor">
                             <MudButton Variant="Variant.Filled" Color="Color.Primary"
                                        StartIcon="@Icons.Material.Filled.Search"
                                        Disabled="_cargandoDatos" OnClick="VerDatos">Ver datos</MudButton>
                         </MudTooltip>
                         @if (_puedeImprimir)
                         {
-                            <MudTooltip Text="Genera el PDF en la API desde el dataset del SP (REPORTES.IMPRIMIR)">
+                            <MudTooltip Text="Genera el PDF del reporte">
                                 <MudButton Variant="Variant.Outlined" Color="Color.Error"
                                            StartIcon="@Icons.Material.Filled.Print"
                                            Disabled="_cargandoDatos" OnClick="DescargarPdf">Imprimir PDF</MudButton>
@@ -102,7 +102,7 @@
                         }
                         @if (_puedeExportar)
                         {
-                            <MudTooltip Text="Exporta el mismo dataset a CSV con BOM para Excel (REPORTES.EXPORTAR)">
+                            <MudTooltip Text="Exporta los datos del reporte a CSV para Excel">
                                 <MudButton Variant="Variant.Outlined" Color="Color.Success"
                                            StartIcon="@Icons.Material.Filled.FileDownload"
                                            Disabled="_cargandoDatos" OnClick="DescargarCsv">Exportar CSV</MudButton>
@@ -126,13 +126,13 @@
                     else if (_datos is null)
                     {
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                            Elija los parámetros y presione <b>Ver datos</b>. El reporte se ejecuta contra las tablas legacy; no se crea ningún registro.
+                            Elija los parámetros y presione <b>Ver datos</b>. La consulta es de solo lectura.
                         </MudText>
                     }
                     else if (_datos.Filas.Count == 0)
                     {
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                            El SP no devolvió filas para los parámetros indicados.
+                            No hay filas para los parámetros indicados.
                         </MudText>
                     }
                     else
@@ -168,7 +168,7 @@
                 <MudPaper Class="pa-4" Elevation="1" Outlined="true">
                     <MudText Typo="Typo.subtitle2" Color="Color.Primary">Firmas del documento</MudText>
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                        vvTipodeDocumentosFirma · CODIGO = 0003 · ACTIVO = SI
+                        Firmas que se incluyen en el documento.
                     </MudText>
                     <MudGrid Spacing="3" Class="mt-2">
                         @foreach (var firma in _firmas.OrderBy(f => f.Orden))
@@ -351,7 +351,7 @@
         try
         {
             await ServicioReportes.DescargarAsync(_seleccionado.Clave, formato, Parametros());
-            Snackbar.Add($"Archivo {formato.ToUpperInvariant()} generado desde el SP legacy.", Severity.Success);
+            Snackbar.Add($"Archivo {formato.ToUpperInvariant()} generado correctamente.", Severity.Success);
         }
         catch (Exception ex)
         {

@@ -14,7 +14,7 @@
         <div>
             <MudText Typo="Typo.h4" Color="Color.Primary">Requisas</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Operación · Requisa, Requisa_Detalle y Requisa_Tecnicos (SINCOERPORKIN)
+                Operación · requisas
             </MudText>
         </div>
         @if (_puedeEditar)
@@ -157,14 +157,14 @@
                 }
                 @if (_puedeAnular && context.Estado != "AN")
                 {
-                    <MudTooltip Text="Anular requisa desde su orden (SP legacy)">
+                    <MudTooltip Text="Anular requisa desde su orden">
                         <MudIconButton Icon="@Icons.Material.Filled.Block" Size="Size.Small" Color="Color.Error"
                                        OnClick="@(() => Anular(context))" aria-label="Anular" />
                     </MudTooltip>
                 }
                 @if (_puedeImprimir)
                 {
-                    <MudTooltip Text="Imprime la requisa con SINCO_IMPRIMIR_REQUISAS sobre su fecha; el SP legacy filtra por rango y la API acota el PDF a esta requisa.">
+                    <MudTooltip Text="Genera el PDF de esta requisa.">
                         <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Color="Color.Info"
                                        OnClick="@(() => Imprimir(context))" aria-label="Imprimir requisa" />
                     </MudTooltip>
@@ -251,7 +251,7 @@
             "Generar requisa", new DialogParameters<ConfirmarDialogo>
             {
                 { d => d.Titulo, $"Generar la requisa de la orden {orden.OrdenNumero}" },
-                { d => d.Mensaje, "Se invoca SINCO_GENERA_REQUISA. La requisa toma el número de la orden y la orden pasa a AP; no se duplica la lógica de la Fase 4." }
+                { d => d.Mensaje, "Se generará la requisa a partir de la orden. La orden pasará a aplicada (AP)." }
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
 
         var aceptado = await confirmacion.Result;
@@ -342,7 +342,7 @@
             "Anular requisa", new DialogParameters<ConfirmarDialogo>
             {
                 { d => d.Titulo, $"Anular la requisa {requisa.RequisaNumero}" },
-                { d => d.Mensaje, "Se invoca SINCO_ANULAR_ORDENES_DE_TRABAJO desde la orden relacionada. La orden y la requisa pasan a AN; no se borra ninguna fila." }
+                { d => d.Mensaje, "La orden y la requisa pasarán a anuladas (AN). Esta acción no se puede deshacer." }
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
 
         var resultado = await dialogo.Result;

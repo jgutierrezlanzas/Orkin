@@ -13,7 +13,7 @@
         <div>
             <MudText Typo="Typo.h4" Color="Color.Primary">Notificaciones</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Bandeja de avisos y cola de correo · avisos leídos desde los SPs de SINCOERPORKIN
+                Bandeja de avisos y cola de correo
             </MudText>
         </div>
         <div class="d-flex flex-wrap gap-2">
@@ -29,7 +29,7 @@
             </MudTooltip>
             @if (_puedeConfigurar)
             {
-                <MudTooltip Text="Invoca los SPs SINCO_NOTIFICAR_* en modo solo lectura y encola los avisos nuevos">
+                <MudTooltip Text="Recoge los avisos nuevos y los agrega a la cola de correo">
                     <MudButton Variant="Variant.Outlined" Color="Color.Info"
                                StartIcon="@Icons.Material.Filled.CloudDownload" Disabled="_cargando"
                                OnClick="RecogerAsync">Recoger avisos</MudButton>
@@ -86,9 +86,8 @@
     @if (_puedeConfigurar && _configuracion is not null && !_configuracion.ValidarDefinicionesSp)
     {
         <MudAlert Severity="Severity.Warning" Class="mb-3" Dense="true">
-            La validación de definiciones de los SPs está desactivada. No desactive
-            <b>Notificaciones__ValidarDefinicionesSp</b> en producción: es la barrera que impide
-            invocar un SP que escriba en el staging de visitas.
+            La verificación de seguridad de los avisos está desactivada. No la desactive en
+            producción: evita procesar avisos que no corresponden a este sistema.
         </MudAlert>
     }
 
@@ -107,7 +106,7 @@
         else if (_filas.Count == 0)
         {
             <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                No hay notificaciones enviadas. Recoja los avisos de los SPs legacy y procese la cola
+                No hay notificaciones enviadas. Recoja los avisos pendientes y procese la cola
                 para verlos acá.
             </MudText>
         }
@@ -257,7 +256,7 @@
         {
             var resultado = await Servicio.RecogerAsync();
             Snackbar.Add(
-                $"{resultado.Encolados} aviso(s) encolado(s) desde los SPs legacy.",
+                $"{resultado.Encolados} aviso(s) agregado(s) a la cola.",
                 Severity.Success);
             await CargarAsync();
         }
@@ -275,7 +274,7 @@
     {
         var confirmacion = await ConfirmarAsync(
             "Procesar cola de correo",
-            "Se intentará enviar por SMTP a los destinatarios reales que devolvieron los SPs legacy. " +
+            "Se intentará enviar por correo a los destinatarios de los avisos. " +
             "Cada intento queda registrado en la auditoría del job.");
         if (!confirmacion) return;
 

@@ -12,7 +12,7 @@
         <div>
             <MudText Typo="Typo.h4" Color="Color.Primary">Plantillas</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Operación · plantillas de orden de trabajo (SINCOERPORKIN)
+                Operación · plantillas de orden de trabajo
             </MudText>
         </div>
         @if (_puedeEditar)
@@ -231,7 +231,7 @@
             "Dar de baja plantilla", new DialogParameters<ConfirmarDialogo>
             {
                 { d => d.Titulo, $"Dar de baja la plantilla {plantilla.Plantilla}" },
-                { d => d.Mensaje, "La plantilla y sus líneas se conservan: ACTIVO pasa a NO, igual que en el WinForms." }
+                { d => d.Mensaje, "La plantilla y sus líneas se conservan, pero dejan de estar activas." }
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
 
         var resultado = await dialogo.Result;

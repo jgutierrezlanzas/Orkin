@@ -16,7 +16,7 @@ public static class PlantillasCorreo
 
     private const string Pie =
         "<p style=\"font-size:11px;color:#777;margin-top:20px;\">" +
-        "Este aviso se generó desde la información de programación de visitas de SINCOERPORKIN.</p></div>";
+        "Este aviso fue generado automáticamente.</p></div>";
 
     public static string Visita(
         string cliente,
@@ -59,7 +59,7 @@ public static class PlantillasCorreo
             $"<p>La requisa <strong>{Html(numero)}</strong> tiene líneas con costo unitario " +
             "menor o igual a cero, o centro de costo sin asignar.</p>" +
             $"<ul style=\"font-size:13px;\">{detalle}</ul>" +
-            "<p>Revisela en el módulo de requisas antes de trasladarla a Exactus.</p>" + Pie;
+            "<p>Revísela en el módulo de requisas antes de trasladarla al ERP.</p>" + Pie;
     }
 
     private static string Html(string? valor) => WebUtility.HtmlEncode(valor ?? string.Empty);

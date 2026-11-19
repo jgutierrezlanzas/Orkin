@@ -319,7 +319,7 @@ public sealed class RequisaService
         if (!estado.Aprobada)
         {
             throw new InvalidOperationException(
-                "La requisa todavía no fue aprobada por el legacy; no hay nada que desbloquear.");
+                "La requisa todavía no fue aprobada; no hay nada que desbloquear.");
         }
 
         if (estado.Desbloqueada)

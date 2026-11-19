@@ -220,16 +220,16 @@ public sealed class ServicioReportes : IReporteService
     private static readonly ReporteDefinicion[] Definiciones =
     [
         new("orden", "Orden de trabajo",
-            "Imprime una orden aplicada (AP). El propio SP rechaza las que todavía no están aplicadas.",
+            "Imprime una orden aplicada (AP). Las órdenes generadas (GE) no se pueden imprimir.",
             "dbo.SINCO_IMPRIMIR_ORDENE_DE_TRABAJO",
             [new ReporteParametro("numero", "Número de orden", "texto", "@NUMERO_ORDEN")],
             ColumnasOrden),
         new("ordenes", "Órdenes generadas por fecha",
-            "Órdenes en estado GE del rango; dataset del SP legacy.",
+            "Órdenes generadas (GE) en el rango de fechas.",
             "dbo.SINCO_IMPRIMIR_ORDENES_DE_TRABAJO",
             [DesdeHasta, Hasta], ColumnasOrden, true),
         new("requisas", "Requisas por fecha",
-            "Requisas en estado GE del rango, con artículos y cantidades del SP legacy.",
+            "Requisas generadas (GE) en el rango, con artículos y cantidades.",
             "dbo.SINCO_IMPRIMIR_REQUISAS",
             [DesdeHasta, Hasta], ColumnasRequisa, true),
         new("requisas-validacion", "Requisas para validar",
@@ -246,7 +246,7 @@ public sealed class ServicioReportes : IReporteService
                 new ReporteColumna("NOMBRE_TECNICO", "Técnico")
             ]),
         new("transacciones", "Transacciones aplicadas",
-            "Órdenes y requisas AP con sus líneas y costos (dataset legacy).",
+            "Órdenes y requisas aplicadas (AP) con sus líneas y costos.",
             "dbo.SINCO_CONSULTAR_TRANSACCIONES",
             [DesdeHasta, Hasta], ColumnasTransaccion, true),
         new("detalle-transacciones", "Detalle de transacciones",
@@ -273,7 +273,7 @@ public sealed class ServicioReportes : IReporteService
                 new ReporteColumna("COSTO_TOTAL", "Costo total")
             ], true),
         new("costos-anuales", "Costos anuales por artículo",
-            "Costo mensual por artículo. El SP devuelve ENE…DIC y el total anual.",
+            "Costo mensual por artículo (enero a diciembre) y total anual.",
             "dbo.SINCO_CONSULTAR_RESUMENANUALCOSTOS",
             [new ReporteParametro("anio", "Año", "entero", "@Anyo")],
             ColumnasCostoAnual, true),
@@ -283,14 +283,14 @@ public sealed class ServicioReportes : IReporteService
             [new ReporteParametro("anio", "Año", "entero", "@Anyo")],
             ColumnasCostoCliente, true),
         new("costos-semanales", "Costos semanales",
-            "Quirk heredado: el SP ignora los parámetros y siempre usa el año y mes actuales.",
+            "Costos de la semana correspondiente al año y mes en curso.",
             "dbo.SINCO_CONSULTAR_RESUMENCOSTOS_SEMANAL",
             [
                 new ReporteParametro("anio", "Año", "entero", "@Anyo", false),
                 new ReporteParametro("mes", "Mes", "entero", "@Mes", false)
             ], ColumnasCostoSemanal, true),
         new("cartera", "Cartera por antigüedad",
-            "Saldos por cliente y antigüedad sobre FUMIPLAGA.FMP.",
+            "Saldos por cliente y antigüedad.",
             "dbo.SINCO_SP_CARTERA_ANTIGUEDAD",
             [
                 new ReporteParametro("fechaCorte", "Fecha de corte", "fecha", "@FECHA_CORTE"),

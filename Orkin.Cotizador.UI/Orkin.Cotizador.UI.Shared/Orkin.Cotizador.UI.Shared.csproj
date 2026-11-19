@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Orkin.Cotizador.UI.Shared</RootNamespace>
+    <Version>1.0.0</Version>
     <NoWarn>$(NoWarn);MUD0002;CS8602;CS8604;CS8618</NoWarn>
     <Configurations>Debug;Release;Staging</Configurations>
   </PropertyGroup>

@@ -39,7 +39,7 @@
                                  Value="@(Modelo.Bodega ?? string.Empty)"
                                  ValueChanged="@(v => Modelo.Bodega = v)"
                                  TextoValorActual="@TextoActual(Modelo.Bodega, _opciones.Bodegas)"
-                                 Label="Bodega (vvBodegas)" Clearable="true" />
+                                 Label="Bodega" Clearable="true" />
             </MudItem>
             <MudItem xs="12" md="2">
                 <MudDatePicker Date="@FechaRequisaDateTime" DateChanged="@((DateTime? v) => FechaRequisaDateTime = v)"
@@ -94,7 +94,7 @@
                                                  Label="Devuelta" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
                             </MudItem>
                             <MudItem xs="12" md="2">
-                                <MudNumericField Value="linea.CantidadSobfal" Label="SobFal (legacy)"
+                                <MudNumericField Value="linea.CantidadSobfal" Label="SobFal"
                                                  Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
                             <MudItem xs="12" md="2">

@@ -92,7 +92,7 @@
         <div>
             <MudText Typo="Typo.h4" Color="Color.Primary">Agenda de visitas</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Operación · visitas pendientes y confirmadas (SINCOERPORKIN)
+                Operación · visitas pendientes y confirmadas
             </MudText>
         </div>
         <div class="d-flex gap-2">
@@ -730,7 +730,7 @@
         {
             var numero = await Servicio.GenerarOrdenAsync(visita.IdVisita);
             Snackbar.Add(numero is null
-                ? "Se invocó el procedimiento legacy, pero no se devolvió número de orden."
+                ? "No se pudo generar la orden de trabajo. Intente nuevamente."
                 : $"Orden de trabajo {numero} generada.", numero is null ? Severity.Warning : Severity.Success);
             _detalle = null;
             await Cargar();
@@ -748,7 +748,7 @@
             "Confirmar visita", new DialogParameters<ConfirmarDialogo>
             {
                 { d => d.Titulo, $"Confirmar la visita de {visita.Titulo}" },
-                { d => d.Mensaje, "La visita se materializará en las tablas legacy (SINCOERPORKIN). Desde entonces podrá generar su orden de trabajo." }
+                { d => d.Mensaje, "La visita quedará confirmada. Desde entonces podrá generar su orden de trabajo." }
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
         var resultado = await dialogo.Result;
         if (resultado.Canceled || resultado.Data is not true)
@@ -786,7 +786,7 @@
                 },
                 {
                     d => d.Mensaje, esPendiente
-                        ? "Se elimina la visita pendiente. No se escribió nada en las tablas legacy."
+                        ? "Se elimina la visita pendiente."
                         : "Se eliminan la visita, sus técnicos y su plantilla de calendario. Si ya tiene orden de trabajo, la operación será bloqueada."
                 }
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });

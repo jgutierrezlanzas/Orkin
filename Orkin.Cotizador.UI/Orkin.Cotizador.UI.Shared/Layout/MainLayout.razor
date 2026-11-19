@@ -1,4 +1,5 @@
 @implements IDisposable
+@using Orkin.Cotizador.UI.Shared.Dialogos
 
 <MudThemeProvider Theme="Tema" />
 <MudDialogProvider />
@@ -39,6 +40,11 @@
                 </MudTooltip>
             }
             <MudText Typo="Typo.body2" Class="mx-3">@_nombreUsuario</MudText>
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Color="Color.Inherit"
+                     AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight"
+                     aria-label="Opciones de usuario" Dense="true">
+                <MudMenuItem OnClick="MostrarAcercaDe" Icon="@Icons.Material.Filled.Info">Acerca de</MudMenuItem>
+            </MudMenu>
             <MudIconButton Icon="@Icons.Material.Filled.Logout" Color="Color.Inherit" OnClick="CerrarSesion" aria-label="Cerrar sesión" />
         </MudAppBar>
 
@@ -55,9 +61,7 @@
                 }
                 @if (TienePermiso("CATALOGOS.VER"))
                 {
-                    @* Catálogos del ERP en vivo (D-24): mismas opciones del submenú legacy
-                       (FrmprincipalCatalogos) más las que consume el cotizador. Se presentan
-                       como grillas de solo lectura; no hay tablas espejo ni carga local. *@
+                    @* Catálogos del ERP en vivo: grillas de solo lectura, sin copias locales. *@
                     <MudNavGroup Title="Catálogos" Icon="@Icons.Material.Filled.List" Expanded="false">
                         <MudNavLink Href="/catalogos/clientes" Icon="@Icons.Material.Filled.People">Clientes</MudNavLink>
                         <MudNavLink Href="/catalogos/articulos" Icon="@Icons.Material.Filled.Inventory">Artículos</MudNavLink>
@@ -79,13 +83,12 @@
                     </MudNavGroup>
                 }
 
-                @* Operación: las capacidades que vienen del legacy (plantillas, visitas,
-                   órdenes, requisas, inventario, reportes). Solo se agrega un link cuando la
-                   página existe. Ningún catálogo se repite en este grupo: los catálogos viven
-                   en "Catálogos" (D-21). *@
+                @* Operación: plantillas, visitas, órdenes, requisas e inventario. Solo se agrega
+                   un link cuando la página existe. Los catálogos viven en su propio grupo y
+                   Reportes es una entrada principal del menú. *@
                 @if (TienePermiso("PLANTILLAS.VER") || TienePermiso("VISITAS.VER") ||
                      TienePermiso("OT.VER") || TienePermiso("REQUISAS.VER") ||
-                     TienePermiso("INVENTARIO.VER") || TienePermiso("REPORTES.VER"))
+                     TienePermiso("INVENTARIO.VER"))
                 {
                     <MudNavGroup Title="Operación" Icon="@Icons.Material.Filled.Build" Expanded="true">
                         @if (TienePermiso("PLANTILLAS.VER"))
@@ -108,11 +111,12 @@
                         {
                             <MudNavLink Href="/inventario/documentos" Icon="@Icons.Material.Filled.LocalShipping">Documentos de inventario</MudNavLink>
                         }
-                        @if (TienePermiso("REPORTES.VER"))
-                        {
-                            <MudNavLink Href="/reportes" Icon="@Icons.Material.Filled.Print">Reportes</MudNavLink>
-                        }
                     </MudNavGroup>
+                }
+
+                @if (TienePermiso("REPORTES.VER"))
+                {
+                    <MudNavLink Href="/reportes" Icon="@Icons.Material.Filled.Print">Reportes</MudNavLink>
                 }
 
                 @* El grupo de administración se abre con cualquiera de sus permisos, como el de
@@ -165,6 +169,9 @@
 
     [Inject]
     private HttpClient Http { get; set; } = null!;
+
+    [Inject]
+    private IDialogService DialogService { get; set; } = null!;
 
     private MudTheme Tema { get; set; } = OrkinTheme.Crear();
     private int _noLeidas;
@@ -264,6 +271,9 @@
     private void VerNotificaciones() => Navigation.NavigateTo("/notificaciones");
 
     private void ToggleDrawer() => _drawerAbierto = !_drawerAbierto;
+
+    private async Task MostrarAcercaDe()
+        => await DialogService.ShowAsync<AcercaDeDialogo>("Acerca de");
 
     private void CerrarSesion() => Navigation.NavigateTo("/logout", forceLoad: false);
 

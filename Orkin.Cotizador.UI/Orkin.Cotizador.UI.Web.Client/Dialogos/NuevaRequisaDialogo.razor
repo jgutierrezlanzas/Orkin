@@ -4,8 +4,7 @@
     <DialogContent>
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
             Se listan órdenes en estado <b>GE</b>, es decir, las que todavía no tienen requisa.
-            Al elegir una se invoca <b>SINCO_GENERA_REQUISA</b>: la requisa toma el número de la orden
-            y la orden pasa a <b>AP</b>, igual que en el WinForms.
+            Al elegir una se generará la requisa con el número de la orden y la orden pasará a <b>AP</b>.
         </MudText>
         <MudTextField @bind-Value="_texto" Label="Orden, cliente o trabajo" Variant="Variant.Outlined"
                       Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"

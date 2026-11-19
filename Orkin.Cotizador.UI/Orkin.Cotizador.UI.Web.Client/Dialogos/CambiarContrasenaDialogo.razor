@@ -2,8 +2,8 @@
 <MudDialog>
     <DialogContent>
         <MudText Typo="Typo.body2" Class="mb-4 mud-text-secondary">
-            La clave nueva de <b>@NombreUsuario</b>. La política de claves la valida la API al
-            guardar; si no cumple, el motivo aparece aquí mismo.
+            La clave nueva de <b>@NombreUsuario</b> debe cumplir la política de claves; si no
+            cumple, el motivo aparece aquí mismo.
         </MudText>
         <MudForm @ref="_form">
             <MudTextField @bind-Value="_clave" Label="Contraseña nueva" InputType="InputType.Password"

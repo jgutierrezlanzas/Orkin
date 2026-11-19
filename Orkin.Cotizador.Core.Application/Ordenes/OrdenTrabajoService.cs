@@ -350,7 +350,7 @@ public sealed class OrdenTrabajoService
     private const string MensajeAnularAprobada =
         "!!! ATENCION !!! ESTA ORDEN DE TRABAJO ESTA APROBADA NO SE PUEDE ANULAR";
     private const string MensajeProductosInmutables =
-        "Los productos y las cantidades no se pueden cambiar: provienen de la plantilla legacy.";
+        "Los productos y las cantidades no se pueden cambiar: provienen de la plantilla.";
 
     /// <summary>Campos de cabecera que se replican a todas las órdenes <c>GE</c> de la visita.
     /// <c>ESTADO</c>, <c>FECHA_CREACION</c> y <c>USUARIO_CREACION</c> son auditoría y ciclo de vida.</summary>

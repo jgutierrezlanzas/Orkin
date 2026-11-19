@@ -28,7 +28,7 @@ public sealed class CierreOrdenServiceTests
     private const string MensajeSinRequisa =
         "La orden no tiene una requisa generada; no se puede cerrar.";
     private const string MensajeSinDocumento =
-        "La requisa está aprobada pero no tiene documento de inventario; el legacy no permite generarlo.";
+        "La requisa está aprobada pero no tiene documento de inventario; no se puede generar el documento.";
     private const string ErrorTransferencia =
         "1. EL DOCUMENTO DE INVENTARIO YA FUE TRANSFERIDO A EXACTUS";
 
@@ -80,7 +80,7 @@ public sealed class CierreOrdenServiceTests
             contexto.SaveChanges();
 
             return Task.FromResult(new ExactusResultado(
-                true, "Documento de inventario trasladado a Exactus satisfactoriamente.", null));
+                true, "Documento de inventario trasladado al ERP satisfactoriamente.", null));
         }
     }
 

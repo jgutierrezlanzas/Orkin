@@ -13,7 +13,7 @@
         <div>
             <MudText Typo="Typo.h4" Color="Color.Primary">Órdenes de trabajo</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Operación · tablas legacy de Orden_Trabajo (SINCOERPORKIN)
+                Operación · órdenes de trabajo
             </MudText>
         </div>
         @if (_puedeEditar)
@@ -143,7 +143,7 @@
                 }
                 @if (_puedeImprimir)
                 {
-                    <MudTooltip Text="Imprime la orden con SINCO_IMPRIMIR_ORDENE_DE_TRABAJO. Solo aplicadas (AP); si está en GE, el SP devuelve su mensaje original.">
+                    <MudTooltip Text="Imprime la orden. Solo disponible para órdenes aplicadas (AP).">
                         <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Color="Color.Info"
                                        OnClick="@(() => Imprimir(context))" aria-label="Imprimir orden" />
                     </MudTooltip>
@@ -314,7 +314,7 @@
             "Anular orden de trabajo", new DialogParameters<ConfirmarDialogo>
             {
                 { d => d.Titulo, $"Anular la orden {orden.OrdenNumero}" },
-                { d => d.Mensaje, "Se invoca SINCO_ANULAR_ORDENES_DE_TRABAJO. La orden y su requisa pasan a AN; no se borra ninguna fila." }
+                { d => d.Mensaje, "La orden y su requisa pasarán a anuladas (AN). Esta acción no se puede deshacer." }
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
 
         var resultado = await dialogo.Result;
@@ -341,7 +341,7 @@
             "Generar requisa", new DialogParameters<ConfirmarDialogo>
             {
                 { d => d.Titulo, $"Generar requisa de la orden {orden.OrdenNumero}" },
-                { d => d.Mensaje, "Se invoca SINCO_GENERA_REQUISA. La orden pasa a AP y deja de ser editable, igual que en el WinForms." }
+                { d => d.Mensaje, "Se generará la requisa. La orden pasará a aplicada (AP) y dejará de ser editable." }
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
 
         var resultado = await dialogo.Result;

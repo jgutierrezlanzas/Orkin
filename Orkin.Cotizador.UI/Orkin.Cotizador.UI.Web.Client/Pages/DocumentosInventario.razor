@@ -11,7 +11,7 @@
         <div>
             <MudText Typo="Typo.h4" Color="Color.Primary">Documentos de inventario</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Operación · Documento_Inv y Documento_Inv_linea (SINCOERPORKIN)
+                Operación · documentos de inventario
             </MudText>
         </div>
         @if (_puedeEditar)
@@ -115,9 +115,9 @@
                 </MudTooltip>
                 @if (_puedeTransferir && context.Transferido != "SI")
                 {
-                    <MudTooltip Text="Esta seguro que desea trasladar el documento de inventario a Exactus, esta operación no puede ser reversada">
+                    <MudTooltip Text="¿Está seguro de trasladar el documento de inventario al ERP? Esta operación no se puede deshacer.">
                         <MudIconButton Icon="@Icons.Material.Filled.Send" Size="Size.Small" Color="Color.Error"
-                                       OnClick="@(() => Transferir(context))" aria-label="Trasladar a Exactus" />
+                                       OnClick="@(() => Transferir(context))" aria-label="Trasladar al ERP" />
                     </MudTooltip>
                 }
             </MudTd>
@@ -133,7 +133,7 @@
 
 @code {
     private const string ConfirmacionTraslado =
-        "Esta seguro que desea trasladar el documento de inventario a Exactus, esta operación no puede ser reversada";
+        "¿Está seguro de trasladar el documento de inventario al ERP? Esta operación no se puede deshacer.";
 
     private List<DocumentoModel> _documentos = [];
     private string? _texto;
@@ -197,7 +197,7 @@
             "Generar documento", new DialogParameters<ConfirmarDialogo>
             {
                 { d => d.Titulo, $"Generar documento desde la requisa {requisaNumero}" },
-                { d => d.Mensaje, "Se invoca SINCO_GENERA_DOCINV_EXACTUS. La requisa debe estar en GE; el SP valida si ya tiene documento o si fue devuelta por completo." }
+                { d => d.Mensaje, "Se generará el documento de inventario. La requisa debe estar generada (GE) y no tener un documento previo." }
             }, opciones);
 
         var aceptado = await confirmacion.Result;
@@ -212,7 +212,7 @@
             Snackbar.Add(generado.Mensaje, Severity.Success);
             if (!string.IsNullOrWhiteSpace(generado.ResultadoSp))
             {
-                Snackbar.Add($"Resultado del SP: {generado.ResultadoSp}", Severity.Info);
+                Snackbar.Add($"Resultado: {generado.ResultadoSp}", Severity.Info);
             }
             await Cargar();
         }
@@ -250,7 +250,7 @@
     private async Task Transferir(DocumentoModel documento)
     {
         var confirmacion = await DialogService.ShowAsync<ConfirmarDialogo>(
-            "Trasladar a Exactus", new DialogParameters<ConfirmarDialogo>
+            "Trasladar al ERP", new DialogParameters<ConfirmarDialogo>
             {
                 { d => d.Titulo, $"Trasladar el documento {documento.DocumentoInv}" },
                 { d => d.Mensaje, ConfirmacionTraslado }
@@ -264,13 +264,13 @@
 
         try
         {
-            const string mensajeLegacy =
-                "Documento de inventario trasladado a Exactus satisfactoriamente.";
+            const string mensajeTransferencia =
+                "Documento de inventario trasladado al ERP satisfactoriamente.";
             var trasladado = await ServicioInventario.TransferirAsync(documento);
-            Snackbar.Add(string.IsNullOrWhiteSpace(trasladado.Mensaje) ? mensajeLegacy : trasladado.Mensaje, Severity.Success);
+            Snackbar.Add(string.IsNullOrWhiteSpace(trasladado.Mensaje) ? mensajeTransferencia : trasladado.Mensaje, Severity.Success);
             if (!string.IsNullOrWhiteSpace(trasladado.ResultadoSp))
             {
-                Snackbar.Add($"Resultado del SP: {trasladado.ResultadoSp}", Severity.Info);
+                Snackbar.Add($"Resultado: {trasladado.ResultadoSp}", Severity.Info);
             }
             await Cargar();
         }

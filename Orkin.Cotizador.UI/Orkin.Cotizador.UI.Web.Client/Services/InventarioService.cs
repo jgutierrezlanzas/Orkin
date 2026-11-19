@@ -68,7 +68,7 @@ public sealed class InventarioService
     public Task<ExactusResultadoModel> TransferirAsync(DocumentoModel documento)
         => LeerAsync(
             _http.PostAsync($"api/inventario/documentos/{documento.Ruta}/transferir", content: null),
-            "No se pudo trasladar el documento a Exactus.");
+            "No se pudo trasladar el documento al ERP.");
 
     private static async Task<ExactusResultadoModel> LeerAsync(
         Task<HttpResponseMessage> tarea,

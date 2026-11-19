@@ -1,0 +1,47 @@
+@* Información de la aplicación: producto, versión y titularidad. Sin detalles de implementación. *@
+@namespace Orkin.Cotizador.UI.Shared.Dialogos
+@using System.Reflection
+
+<MudDialog>
+    <DialogContent>
+        <div class="d-flex flex-column align-center py-3" style="gap: 6px;">
+            <MudText Typo="Typo.h5" Color="Color.Primary">ORKIN · Plataforma de operaciones</MudText>
+            <MudText Typo="Typo.body2">Versión @Version</MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">© Sincosoftware @Anio</MudText>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Cerrar">Aceptar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialogo { get; set; } = null!;
+
+    private static readonly string Version = LeerVersion();
+
+    private int Anio => DateTime.Now.Year;
+
+    private void Cerrar() => Dialogo.Close();
+
+    /// <summary>
+    /// Toma la versión del ensamblado compartido por la interfaz. InformationalVersion puede
+    /// traer el sufijo del repositorio (1.0.0+abc123); eso es ruido para el usuario y se quita.
+    /// </summary>
+    private static string LeerVersion()
+    {
+        var informativa = typeof(AcercaDeDialogo).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion;
+
+        if (string.IsNullOrWhiteSpace(informativa))
+        {
+            return "1.0.0";
+        }
+
+        var separador = informativa.IndexOf('+', StringComparison.Ordinal);
+        var version = separador > 0 ? informativa[..separador] : informativa;
+        return string.IsNullOrWhiteSpace(version) ? "1.0.0" : version;
+    }
+}

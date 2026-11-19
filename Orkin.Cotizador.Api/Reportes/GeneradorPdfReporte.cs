@@ -121,10 +121,9 @@ public sealed class GeneradorPdfReporte
             pagina.Footer().Row(pie =>
             {
                 pie.RelativeItem().Text(
-                        "ORKIN · Generado desde los SPs legacy de SINCOERPORKIN · " +
-                        "los códigos se muestran con su descripción del ERP")
+                        "ORKIN · Los códigos se muestran con su descripción")
                     .FontSize(7).FontColor("#999999");
-                pie.RelativeItem().AlignRight().Text($"Reporte: {resultado.Definicion.Clave}")
+                pie.RelativeItem().AlignRight().Text($"Reporte: {resultado.Definicion.Nombre}")
                     .FontSize(7).FontColor("#999999");
             });
         });
