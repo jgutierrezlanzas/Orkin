@@ -15,6 +15,7 @@ public sealed record RequisaResumenResponse(
     DateOnly FechaRequisa,
     DateOnly? FechaOrden,
     string? Estado,
+    bool Aprobada,
     string? Bodega,
     string? Instrucciones,
     int Lineas,

@@ -146,6 +146,7 @@ public sealed class RequisasController : ControllerBase
         r.Cabecera.FechaRequisa,
         r.Cabecera.FechaOrden,
         r.Cabecera.Estado,
+        r.Estado.Aprobada,
         r.Bodega,
         r.Cabecera.Instrucciones,
         r.Lineas,
