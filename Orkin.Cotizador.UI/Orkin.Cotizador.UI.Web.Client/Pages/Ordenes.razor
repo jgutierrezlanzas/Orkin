@@ -281,7 +281,10 @@
         try
         {
             await ServicioOrdenes.GuardarAsync(editada);
-            Snackbar.Add("Orden guardada correctamente.", Severity.Success);
+            Snackbar.Add(
+                "Orden guardada. Los cambios de cabecera se aplicaron a todas las órdenes " +
+                "generadas (GE) de la visita; los productos y cantidades no se modificaron.",
+                Severity.Success);
             await Cargar();
         }
         catch (Exception ex)

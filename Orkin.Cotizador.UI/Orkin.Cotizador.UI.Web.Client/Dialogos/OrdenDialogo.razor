@@ -1,7 +1,7 @@
 @* Edición de una orden de trabajo sobre las cinco tablas legacy existentes (D-22).
    Los códigos ERP se eligen con descripción real desde la API única de catálogos (D-20/D-21):
-   se guarda el código, se muestra su nombre. El costo unitario se toma de COSTO_PROM_LOC y se
-   puede ajustar a mano; la unidad sale de UNIDAD_VENTA. *@
+   se guarda el código, se muestra su nombre. La pestaña de productos es solo de consulta: el SP
+   los copió de la plantilla y cantidades y costos no se pueden cambiar en la orden. *@
 <MudDialog>
     <DialogContent>
         <MudGrid Spacing="2">
@@ -76,83 +76,68 @@
 
         <MudTabs Elevation="0" Outlined="true" Class="mt-4" Rounded="true">
             <MudTabPanel Text="Productos" Icon="@Icons.Material.Filled.Inventory">
-                <div class="d-flex justify-end pa-2">
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                               StartIcon="@Icons.Material.Filled.Add" OnClick="AgregarProducto">Agregar producto</MudButton>
-                </div>
+                @* El SP legacy copió estas líneas desde la plantilla. Cambiarlas rompería la
+                   correspondencia con la requisa, así que la pestaña es solo de consulta. *@
+                <MudText Typo="Typo.body2" Class="mud-text-secondary pa-4">
+                    Productos y cantidades vienen de la plantilla legacy y no se pueden modificar.
+                    Para cambiarlos, edite la plantilla antes de generar la orden.
+                </MudText>
                 @foreach (var linea in Modelo.Productos.OrderBy(d => d.Consecutivo))
                 {
                     <MudPaper Class="pa-3 mb-3" Elevation="1" Outlined="true">
-                        <div class="d-flex justify-space-between align-center mb-2">
-                            <MudText Typo="Typo.subtitle2">Línea @linea.Consecutivo</MudText>
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                           OnClick="@(() => Modelo.Productos.Remove(linea))" aria-label="Quitar producto" />
-                        </div>
+                        <MudText Typo="Typo.subtitle2" Class="mb-2">Línea @linea.Consecutivo</MudText>
                         <MudGrid Spacing="2">
-                            <MudItem xs="12" md="4">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Articulos" ValorDe="a => a.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.CodigoArticulo ?? string.Empty)"
-                                                 ValueChanged="@(v => AlCambiarProducto(linea, v))"
-                                                 TextoValorActual="@TextoActual(linea.CodigoArticulo, _opciones.Articulos)"
-                                                 Label="Artículo (código ERP)" Clearable="true" />
+                            <MudItem xs="12" md="6">
+                                <MudTextField Value="@TextoActual(linea.CodigoArticulo, _opciones.Articulos)"
+                                              Label="Artículo (código ERP)" Variant="Variant.Outlined"
+                                              Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
-                            <MudItem xs="12" md="4">
-                                <MudTextField @bind-Value="linea.DescripcionArticulo" Label="Descripción del artículo"
-                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            <MudItem xs="12" md="6">
+                                <MudTextField Value="@linea.DescripcionArticulo" Label="Descripción del artículo"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
                             <MudItem xs="12" md="2">
-                                <MudNumericField Value="linea.Cantidad" ValueChanged="@((decimal? v) => { linea.Cantidad = v; Recalcular(linea); })"
-                                                 Label="Cantidad" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                                <MudNumericField Value="linea.Cantidad" Label="Cantidad" Variant="Variant.Outlined"
+                                                 Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
                             <MudItem xs="12" md="2">
                                 <MudTextField Value="@(linea.Umedida ?? string.Empty)" Label="Unidad (UNIDAD_VENTA)"
                                               Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
-                            <MudItem xs="12" md="3">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Plagas" ValorDe="o => o.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.TipoPlaga ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.TipoPlaga = v)"
-                                                 TextoValorActual="@TextoActual(linea.TipoPlaga, _opciones.Plagas)"
-                                                 Label="Tipo de plaga" Clearable="true" />
+                            <MudItem xs="12" md="4">
+                                <MudTextField Value="@TextoActual(linea.TipoPlaga, _opciones.Plagas)"
+                                              Label="Tipo de plaga" Variant="Variant.Outlined"
+                                              Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
-                            <MudItem xs="12" md="3">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Ubicaciones" ValorDe="o => o.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.LugarTratar ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.LugarTratar = v)"
-                                                 TextoValorActual="@TextoActual(linea.LugarTratar, _opciones.Ubicaciones)"
-                                                 Label="Lugar a tratar" Clearable="true" />
+                            <MudItem xs="12" md="4">
+                                <MudTextField Value="@TextoActual(linea.LugarTratar, _opciones.Ubicaciones)"
+                                              Label="Lugar a tratar" Variant="Variant.Outlined"
+                                              Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
                             <MudItem xs="12" md="2">
-                                <MudNumericField @bind-Value="linea.Area" Label="Área" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                                <MudNumericField Value="linea.Area" Label="Área" Variant="Variant.Outlined"
+                                                 Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
                             <MudItem xs="12" md="2">
-                                <MudTextField @bind-Value="linea.Concentracion" Label="Concentración" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                            </MudItem>
-                            <MudItem xs="12" md="2">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Dosificaciones" ValorDe="o => o.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.CodigoDosificacion ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.CodigoDosificacion = v)"
-                                                 TextoValorActual="@TextoActual(linea.CodigoDosificacion, _opciones.Dosificaciones)"
-                                                 Label="Dosificación" Clearable="true" />
+                                <MudTextField Value="@linea.Concentracion" Label="Concentración"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
                             <MudItem xs="12" md="3">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Metodos" ValorDe="o => o.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.MetodoAplicacion ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.MetodoAplicacion = v)"
-                                                 TextoValorActual="@TextoActual(linea.MetodoAplicacion, _opciones.Metodos)"
-                                                 Label="Método de aplicación" Clearable="true" />
+                                <MudTextField Value="@TextoActual(linea.CodigoDosificacion, _opciones.Dosificaciones)"
+                                              Label="Dosificación" Variant="Variant.Outlined"
+                                              Margin="Margin.Dense" ReadOnly="true" />
+                            </MudItem>
+                            <MudItem xs="12" md="3">
+                                <MudTextField Value="@TextoActual(linea.MetodoAplicacion, _opciones.Metodos)"
+                                              Label="Método de aplicación" Variant="Variant.Outlined"
+                                              Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
                             <MudItem xs="12" md="2">
-                                <MudNumericField Value="linea.CostoUnitario" ValueChanged="@((decimal? v) => { linea.CostoUnitario = v; Recalcular(linea); })"
-                                                 Label="Costo unit." Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                                <MudNumericField Value="linea.CostoUnitario" Label="Costo unit."
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
                             <MudItem xs="12" md="2">
-                                <MudNumericField @bind-Value="linea.CostoTotal" Label="Costo total"
+                                <MudNumericField Value="linea.CostoTotal" Label="Costo total"
                                                  Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
                             </MudItem>
                         </MudGrid>
@@ -337,12 +322,6 @@
         return opcion is null ? $"Código heredado: {texto}" : TextoOpcion(opcion);
     }
 
-    private void AgregarProducto() => Modelo.Productos.Add(new OrdenProductoModel
-    {
-        Consecutivo = Modelo.Productos.Count + 1,
-        Cantidad = 1
-    });
-
     private void AgregarServicio() => Modelo.ServiciosDetalle.Add(new OrdenServicioModel
     {
         Consecutivo = Modelo.ServiciosDetalle.Count + 1
@@ -358,22 +337,6 @@
     {
         Consecutivo = Modelo.TecnicosDetalle.Count + 1
     });
-
-    private void AlCambiarProducto(OrdenProductoModel linea, string? codigoArticulo)
-    {
-        linea.CodigoArticulo = codigoArticulo;
-        var articulo = _opciones.Articulos.FirstOrDefault(a =>
-            string.Equals(a.Codigo, codigoArticulo, StringComparison.OrdinalIgnoreCase));
-        if (articulo is null)
-        {
-            return;
-        }
-
-        linea.DescripcionArticulo = articulo.Descripcion;
-        linea.Umedida = articulo.UnidadMedida;
-        linea.CostoUnitario = articulo.Costo ?? 0;
-        Recalcular(linea);
-    }
 
     private void AlCambiarTecnico(OrdenTecnicoModel linea, string codigoTecnico)
     {
@@ -399,9 +362,6 @@
             : string.Concat(palabras.Take(2).Select(p => char.ToUpperInvariant(p[0])));
         linea.Iniciales = iniciales.Length > 2 ? iniciales[..2] : iniciales;
     }
-
-    private static void Recalcular(OrdenProductoModel linea)
-        => linea.CostoTotal = (linea.Cantidad ?? 0) * (linea.CostoUnitario ?? 0);
 
     private void Aceptar() => Dialogo.Close(DialogResult.Ok(Modelo));
 

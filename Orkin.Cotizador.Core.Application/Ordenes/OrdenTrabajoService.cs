@@ -245,7 +245,11 @@ public sealed class OrdenTrabajoService
             ?? throw new InvalidOperationException("No se pudo releer la orden generada.");
     }
 
-    /// <summary>Edita cabecera e hijas solo si la orden sigue en <c>GE</c>.</summary>
+    /// <summary>
+    /// Edita la cabecera de <b>todas</b> las órdenes <c>GE</c> de la visita (una por plantilla) y
+    /// los hijos de la orden seleccionada. Productos y cantidades son inmutables: los copió el SP
+    /// desde la plantilla legacy, así que se rechaza el guardado si el payload los trae distintos.
+    /// </summary>
     public async Task<OrdenCompleta> ActualizarAsync(
         OrdenClave clave,
         OrdenGuardar datos,
@@ -259,22 +263,31 @@ public sealed class OrdenTrabajoService
                 cancellationToken)
             ?? throw new KeyNotFoundException($"No existe la orden {clave.OrdenNumero}.");
 
+        // Primero los mensajes del legacy: AP y AN se bloquean igual que en el WinForms.
         ValidarEditable(cabecera.Estado);
 
-        cabecera.Cliente = Limite(datos.Cliente, 20);
-        cabecera.FechaOrden = datos.FechaOrden;
-        cabecera.Hora = datos.Hora;
-        cabecera.Direccion = Limite(datos.Direccion, 100);
-        cabecera.Contacto = Limite(datos.Contacto, 35);
-        cabecera.Telefono = Limite(datos.Telefono, 10);
-        cabecera.Vehiculo = Limite(datos.Vehiculo, 4);
-        cabecera.ServicioRealizado = string.IsNullOrWhiteSpace(datos.ServicioRealizado)
-            ? "NO"
-            : CodigoSiNo(datos.ServicioRealizado);
-        cabecera.DescripTrabajo = Limite(datos.DescripTrabajo, 100);
-        cabecera.Notas = Limite(datos.Notas, 100);
-        cabecera.Instrucciones = datos.Instrucciones;
-        // ESTADO, FECHA_CREACION y USUARIO_CREACION no se tocan: son auditoría y ciclo de vida.
+        if (cabecera.Estado != Generada)
+        {
+            throw new InvalidOperationException("Solo se pueden editar órdenes generadas (GE).");
+        }
+
+        var plantilla = (int)Math.Clamp(clave.Plantilla, int.MinValue, int.MaxValue);
+        var detallesActuales = await _contexto.OrdenTrabajoDetalle
+            .Where(d => d.OrdenNumero == clave.OrdenNumero && d.Plantilla == plantilla)
+            .OrderBy(d => d.Consecutivo)
+            .ToListAsync(cancellationToken);
+        ValidarProductosInmutables(detallesActuales, datos.Detalles);
+
+        // Una visita puede tener varias órdenes con el mismo número, una por plantilla. Un solo
+        // guardado actualiza la cabecera de todas las que sigan en GE; AP y AN quedan intactas.
+        var ordenesGeneradas = await _contexto.OrdenTrabajo
+            .Where(o => o.IdVisita == clave.IdVisita && o.Estado == Generada)
+            .ToListAsync(cancellationToken);
+
+        foreach (var orden in ordenesGeneradas)
+        {
+            AplicarCabecera(orden, datos);
+        }
 
         await GuardarHijosAsync(clave, datos, cancellationToken);
         await _contexto.SaveChangesAsync(cancellationToken);
@@ -336,6 +349,68 @@ public sealed class OrdenTrabajoService
         "!!! ATENCION !!! ESTA ORDEN DE TRABAJO YA ESTA ANULADA";
     private const string MensajeAnularAprobada =
         "!!! ATENCION !!! ESTA ORDEN DE TRABAJO ESTA APROBADA NO SE PUEDE ANULAR";
+    private const string MensajeProductosInmutables =
+        "Los productos y las cantidades no se pueden cambiar: provienen de la plantilla legacy.";
+
+    /// <summary>Campos de cabecera que se replican a todas las órdenes <c>GE</c> de la visita.
+    /// <c>ESTADO</c>, <c>FECHA_CREACION</c> y <c>USUARIO_CREACION</c> son auditoría y ciclo de vida.</summary>
+    private static void AplicarCabecera(OrdenTrabajo cabecera, OrdenGuardar datos)
+    {
+        cabecera.Cliente = Limite(datos.Cliente, 20);
+        cabecera.FechaOrden = datos.FechaOrden;
+        cabecera.Hora = datos.Hora;
+        cabecera.Direccion = Limite(datos.Direccion, 100);
+        cabecera.Contacto = Limite(datos.Contacto, 35);
+        cabecera.Telefono = Limite(datos.Telefono, 10);
+        cabecera.Vehiculo = Limite(datos.Vehiculo, 4);
+        cabecera.ServicioRealizado = string.IsNullOrWhiteSpace(datos.ServicioRealizado)
+            ? "NO"
+            : CodigoSiNo(datos.ServicioRealizado);
+        cabecera.DescripTrabajo = Limite(datos.DescripTrabajo, 100);
+        cabecera.Notas = Limite(datos.Notas, 100);
+        cabecera.Instrucciones = datos.Instrucciones;
+    }
+
+    /// <summary>Compara los productos enviados con los que ya tiene la orden. Se ignoran el
+    /// consecutivo (lo reasigna el servicio) y el total (no viaja: se recalcula en el legacy).</summary>
+    private static void ValidarProductosInmutables(
+        IReadOnlyList<OrdenTrabajoDetalle> actuales,
+        IReadOnlyList<OrdenTrabajoDetalle> enviados)
+    {
+        var firmasActuales = actuales.OrderBy(d => d.Consecutivo).Select(Firma).ToList();
+        var firmasEnviadas = enviados.OrderBy(d => d.Consecutivo).Select(Firma).ToList();
+
+        if (!firmasActuales.SequenceEqual(firmasEnviadas))
+        {
+            throw new InvalidOperationException(MensajeProductosInmutables);
+        }
+    }
+
+    private sealed record FirmaLineaProducto(
+        string? CodigoArticulo,
+        string? DescripArticulo,
+        string? TipoPlaga,
+        string? LugarTratar,
+        decimal? Area,
+        string? Concentracion,
+        string? CodigoDosificacion,
+        string? MetodoAplicacion,
+        decimal? Cantidad,
+        string? Umedida,
+        decimal? CostoUnitario);
+
+    private static FirmaLineaProducto Firma(OrdenTrabajoDetalle d) => new(
+        Limite(d.CodigoArticulo, 10),
+        Limite(d.DescripArticulo, 50),
+        Limite(d.TipoPlaga, 4),
+        Limite(d.LugarTratar, 100),
+        d.Area is { } area ? Math.Round(area, 2) : null,
+        Limite(d.Concentracion, 20),
+        Limite(d.CodigoDosificacion, 4),
+        Limite(d.MetodoAplicacion, 4),
+        d.Cantidad is { } cantidad ? Math.Round(cantidad, 0) : null,
+        Limite(d.Umedida, 6),
+        d.CostoUnitario is { } unitario ? Math.Round(unitario, 6) : null);
 
     private static void ValidarEditable(string? estado)
     {
@@ -440,6 +515,8 @@ public sealed class OrdenTrabajoService
                 StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>Guarda servicios, equipos y técnicos de la orden seleccionada. Los productos no
+    /// se escriben: son inmutables y ya se validó que el payload los trae sin cambios.</summary>
     private async Task GuardarHijosAsync(
         OrdenClave clave,
         OrdenGuardar datos,
@@ -449,9 +526,6 @@ public sealed class OrdenTrabajoService
         var plantillaLarga = clave.Plantilla;
         var plantilla = (int)Math.Clamp(plantillaLarga, int.MinValue, int.MaxValue);
 
-        var detallesActuales = await _contexto.OrdenTrabajoDetalle
-            .Where(d => d.OrdenNumero == orden && d.Plantilla == plantilla)
-            .OrderBy(d => d.Consecutivo).ToListAsync(cancellationToken);
         var serviciosActuales = await _contexto.OrdenTrabajoServicio
             .Where(s => s.OrdenNumero == orden && s.Plantilla == plantillaLarga)
             .OrderBy(s => s.Consecutivo).ToListAsync(cancellationToken);
@@ -461,39 +535,6 @@ public sealed class OrdenTrabajoService
         var tecnicosActuales = await _contexto.OrdenTrabajoTecnico
             .Where(t => t.OrdenNumero == orden && t.Plantilla == plantillaLarga)
             .OrderBy(t => t.Consecutivo).ToListAsync(cancellationToken);
-
-        var detallesNuevos = datos.Detalles.OrderBy(d => d.Consecutivo).ToList();
-        for (var i = 0; i < detallesNuevos.Count; i++)
-        {
-            var origen = detallesNuevos[i];
-            var consecutivo = i + 1;
-            var destino = detallesActuales.ElementAtOrDefault(i);
-            if (destino is null)
-            {
-                destino = new OrdenTrabajoDetalle
-                {
-                    OrdenNumero = orden,
-                    Plantilla = plantilla,
-                    Consecutivo = consecutivo
-                };
-                _contexto.OrdenTrabajoDetalle.Add(destino);
-            }
-
-            destino.Consecutivo = consecutivo;
-            destino.CodigoArticulo = Limite(origen.CodigoArticulo, 10);
-            destino.DescripArticulo = Limite(origen.DescripArticulo, 50);
-            destino.TipoPlaga = Limite(origen.TipoPlaga, 4);
-            destino.LugarTratar = Limite(origen.LugarTratar, 100);
-            destino.Area = origen.Area is { } area ? Math.Round(area, 2) : null;
-            destino.Concentracion = Limite(origen.Concentracion, 20);
-            destino.CodigoDosificacion = Limite(origen.CodigoDosificacion, 4);
-            destino.MetodoAplicacion = Limite(origen.MetodoAplicacion, 4);
-            destino.Cantidad = origen.Cantidad is { } cantidad ? Math.Round(cantidad, 0) : null;
-            destino.Umedida = Limite(origen.Umedida, 6);
-            destino.CostoUnitario = origen.CostoUnitario is { } unitario ? Math.Round(unitario, 6) : null;
-            // El legacy calculaba el total en el formulario: CANTIDAD × COSTO_UNITARIO.
-            destino.CostoTotal = Math.Round((origen.Cantidad ?? 0) * (origen.CostoUnitario ?? 0), 2);
-        }
 
         var serviciosNuevos = datos.Servicios.OrderBy(s => s.Consecutivo).ToList();
         for (var i = 0; i < serviciosNuevos.Count; i++)
@@ -593,7 +634,6 @@ public sealed class OrdenTrabajoService
             destino.Iniciales = iniciales;
         }
 
-        _contexto.OrdenTrabajoDetalle.RemoveRange(detallesActuales.Skip(detallesNuevos.Count));
         _contexto.OrdenTrabajoServicio.RemoveRange(serviciosActuales.Skip(serviciosNuevos.Count));
         _contexto.OrdenTrabajoEquipo.RemoveRange(equiposActuales.Skip(equiposNuevos.Count));
         _contexto.OrdenTrabajoTecnico.RemoveRange(tecnicosActuales.Skip(tecnicosNuevos.Count));

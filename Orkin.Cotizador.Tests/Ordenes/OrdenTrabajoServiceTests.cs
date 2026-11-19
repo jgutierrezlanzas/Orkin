@@ -130,30 +130,100 @@ public sealed class OrdenTrabajoServiceTests
     }
 
     [Fact]
-    public async Task Actualizar_EnGE_ActualizaCabeceraRecalculaYQuitaSobrantes()
+    public async Task Actualizar_EnGE_ActualizaCabeceraYConservaLosProductosDeLaPlantilla()
     {
         await using var laboratorio = new Laboratorio();
         Sembrar(laboratorio);
-        var clave = Clave("0000001", 10);
 
-        var actualizada = await Servicio(laboratorio).ActualizarAsync(clave, new OrdenGuardar(
-            "000081", new DateOnly(2026, 1, 11), new TimeSpan(9, 30, 0), "Dirección nueva",
-            "Contacto", "1234567", "V10", "sí", "Trabajo editado", "Notas", "Instrucciones",
-            [new OrdenTrabajoDetalle
-            {
-                Consecutivo = 1, CodigoArticulo = "A1", DescripArticulo = "Artículo uno",
-                Cantidad = 3, CostoUnitario = 2.5m
-            }],
-            [new OrdenTrabajoServicio { Consecutivo = 1, CodigoServicio = "S002", CodigoFrecuencia = "M001" }],
-            [], []));
+        var actualizada = await Servicio(laboratorio).ActualizarAsync(
+            Clave("0000001", 10), DatosConProductosSembrados());
 
         Assert.Equal("Trabajo editado", actualizada.Cabecera.DescripTrabajo);
         Assert.Equal("SI", actualizada.Cabecera.ServicioRealizado);
         Assert.Equal("GE", actualizada.Cabecera.Estado);
-        Assert.Single(actualizada.Detalles);
-        Assert.Equal(7.5m, actualizada.Detalles[0].CostoTotal);
+        Assert.Equal(2, actualizada.Detalles.Count);
+        Assert.Equal(2m, actualizada.Detalles[0].Cantidad);
+        Assert.Equal(10m, actualizada.Detalles[0].CostoTotal);
         Assert.Single(actualizada.Servicios);
-        Assert.Single(await laboratorio.Contexto.OrdenTrabajoDetalle.ToListAsync());
+        Assert.Equal(2, await laboratorio.Contexto.OrdenTrabajoDetalle.CountAsync());
+    }
+
+    [Fact]
+    public async Task Actualizar_AplicaLaCabeceraATodasLasOrdenesGEDeLaMismaVisita()
+    {
+        await using var laboratorio = new Laboratorio();
+        Sembrar(laboratorio);
+        var contexto = laboratorio.Contexto;
+        var visita = Clave("0000001", 10).IdVisita;
+
+        // Otra orden de la misma visita: una GE se actualiza, su hermana AP no.
+        contexto.OrdenTrabajo.AddRange(
+            new OrdenTrabajo
+            {
+                OrdenNumero = "0000004", IdVisita = visita, Plantilla = 10,
+                Cliente = "000081", Estado = "GE", DescripTrabajo = "Hermana GE"
+            },
+            new OrdenTrabajo
+            {
+                OrdenNumero = "0000004", IdVisita = visita, Plantilla = 20,
+                Cliente = "000081", Estado = "AP", DescripTrabajo = "Hermana AP"
+            });
+        await contexto.SaveChangesAsync();
+
+        await Servicio(laboratorio).ActualizarAsync(
+            Clave("0000001", 10), DatosConProductosSembrados("Cabecera común"));
+
+        var generadas = await contexto.OrdenTrabajo.AsNoTracking()
+            .Where(o => o.IdVisita == visita && o.Estado == "GE").ToListAsync();
+        Assert.Equal(2, generadas.Count);
+        Assert.All(generadas, o =>
+        {
+            Assert.Equal("Cabecera común", o.DescripTrabajo);
+            Assert.Equal("Dirección nueva", o.Direccion);
+            Assert.Equal(new DateOnly(2026, 1, 11), o.FechaOrden);
+            Assert.Equal("SI", o.ServicioRealizado);
+        });
+
+        Assert.Equal("Hermana AP", (await contexto.OrdenTrabajo.AsNoTracking()
+            .SingleAsync(o => o.OrdenNumero == "0000004" && o.Plantilla == 20)).DescripTrabajo);
+        Assert.Equal("Trabajo 0000003", (await contexto.OrdenTrabajo.AsNoTracking()
+            .SingleAsync(o => o.OrdenNumero == "0000003")).DescripTrabajo);
+    }
+
+    [Fact]
+    public async Task Actualizar_ConCambioDeProductoOCantidad_BloqueaSinEscribir()
+    {
+        await using var laboratorio = new Laboratorio();
+        Sembrar(laboratorio);
+        var servicio = Servicio(laboratorio);
+        var datos = DatosConProductosSembrados();
+
+        var producto = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            servicio.ActualizarAsync(Clave("0000001", 10), datos with
+            {
+                Detalles = [new OrdenTrabajoDetalle
+                {
+                    Consecutivo = 1, CodigoArticulo = "A9", Cantidad = 2, CostoUnitario = 5
+                }]
+            }));
+        Assert.Contains("productos y las cantidades", producto.Message, StringComparison.OrdinalIgnoreCase);
+
+        var cantidad = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            servicio.ActualizarAsync(Clave("0000001", 10), datos with
+            {
+                Detalles = datos.Detalles.Select((d, i) => i == 0
+                    ? new OrdenTrabajoDetalle
+                    {
+                        Consecutivo = d.Consecutivo, CodigoArticulo = d.CodigoArticulo,
+                        Cantidad = 3, CostoUnitario = d.CostoUnitario
+                    }
+                    : d).ToList()
+            }));
+        Assert.Contains("productos y las cantidades", cantidad.Message, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Equal("Trabajo 0000001", (await laboratorio.Contexto.OrdenTrabajo
+            .SingleAsync(o => o.OrdenNumero == "0000001")).DescripTrabajo);
+        Assert.Equal(2, await laboratorio.Contexto.OrdenTrabajoDetalle.CountAsync());
     }
 
     [Fact]
@@ -174,6 +244,12 @@ public sealed class OrdenTrabajoServiceTests
         var an = await Assert.ThrowsAsync<InvalidOperationException>(
             () => servicio.ActualizarAsync(Clave("0000003", 30), datos));
         Assert.Equal(YaAnulada, an.Message);
+
+        Assert.Equal("Trabajo 0000002", (await laboratorio.Contexto.OrdenTrabajo
+            .SingleAsync(o => o.OrdenNumero == "0000002")).DescripTrabajo);
+        Assert.Equal("Trabajo 0000003", (await laboratorio.Contexto.OrdenTrabajo
+            .SingleAsync(o => o.OrdenNumero == "0000003")).DescripTrabajo);
+        Assert.Equal(2, await laboratorio.Contexto.OrdenTrabajoDetalle.CountAsync());
     }
 
     [Fact]
@@ -240,4 +316,15 @@ public sealed class OrdenTrabajoServiceTests
     private static OrdenGuardar DatosVacios() => new(
         "000081", new DateOnly(2026, 1, 1), null, null, null, null, null, "NO",
         null, null, null, [], [], [], []);
+
+    /// <summary>Carga los dos productos sembrados tal como los devolvería la API: sin cambios.</summary>
+    private static OrdenGuardar DatosConProductosSembrados(string descripcion = "Trabajo editado") => new(
+        "000081", new DateOnly(2026, 1, 11), new TimeSpan(9, 30, 0), "Dirección nueva",
+        "Contacto", "1234567", "V10", "sí", descripcion, "Notas", "Instrucciones",
+        [
+            new OrdenTrabajoDetalle { Consecutivo = 1, CodigoArticulo = "A1", Cantidad = 2, CostoUnitario = 5 },
+            new OrdenTrabajoDetalle { Consecutivo = 2, CodigoArticulo = "A2", Cantidad = 1, CostoUnitario = 3 }
+        ],
+        [new OrdenTrabajoServicio { Consecutivo = 1, CodigoServicio = "S002", CodigoFrecuencia = "M001" }],
+        [], []);
 }
