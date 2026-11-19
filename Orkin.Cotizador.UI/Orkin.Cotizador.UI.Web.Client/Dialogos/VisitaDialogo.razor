@@ -65,12 +65,14 @@
                 <div class="d-flex align-end gap-1">
                     <MudTextField Value="@TextoPlantilla" Label="Plantilla de orden de trabajo"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true"
-                                  Class="flex-grow-1" Required="true" RequiredError="Seleccione una plantilla"
-                                  HelperText="Use Seleccionar para buscar por número, cliente o descripción." />
+                                  Class="flex-grow-1" Required="true" RequiredError="Seleccione una plantilla" />
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                StartIcon="@Icons.Material.Filled.Search" OnClick="ElegirPlantilla"
-                               Style="height: 36px; white-space: nowrap;">Seleccionar</MudButton>
+                               Style="height: 40px; margin-bottom: 4px; white-space: nowrap;">Buscar</MudButton>
                 </div>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">
+                    Use Buscar para filtrar por número, cliente o descripción.
+                </MudText>
             </MudItem>
             <MudItem xs="12" md="4">
                 <MudTextField @bind-Value="Modelo.IdCalendario" Label="Evento / ID calendario (opcional)" Variant="Variant.Outlined" Margin="Margin.Dense"

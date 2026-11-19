@@ -118,7 +118,7 @@ public sealed class PlantillaService
         bool soloActivas = true,
         CancellationToken cancellationToken = default)
     {
-        var cabeceras = await Filtrar(texto, cliente, soloActivas)
+        var cabeceras = await Filtrar(texto, cliente, soloActivas, soloAprobadas: false)
             .OrderBy(p => p.Plantilla)
             .ToListAsync(cancellationToken);
 
@@ -128,6 +128,7 @@ public sealed class PlantillaService
     /// <summary>
     /// Variante paginada para el selector de plantillas de las visitas. El filtro se aplica en SQL
     /// y solo se traen las hijas y los estados del rango de la página, no de las 3.500 plantillas.
+    /// El selector pide <c>soloAprobadas</c>: las pendientes no son válidas para programar visitas.
     /// </summary>
     public async Task<PlantillaListadoPaginado> ListarPaginadoAsync(
         int pagina,
@@ -135,11 +136,12 @@ public sealed class PlantillaService
         string? texto = null,
         string? cliente = null,
         bool soloActivas = true,
+        bool soloAprobadas = false,
         CancellationToken cancellationToken = default)
     {
         var paginaNormalizada = Math.Max(1, pagina);
         var tamanioNormalizado = Math.Clamp(tamanio, 1, 100);
-        var consulta = Filtrar(texto, cliente, soloActivas);
+        var consulta = Filtrar(texto, cliente, soloActivas, soloAprobadas);
 
         var total = await consulta.CountAsync(cancellationToken);
         var cabeceras = await consulta
@@ -153,9 +155,19 @@ public sealed class PlantillaService
     }
 
     private IQueryable<PlantillaOrdenTrabajo> Filtrar(
-        string? texto, string? cliente, bool soloActivas)
+        string? texto, string? cliente, bool soloActivas, bool soloAprobadas)
     {
         var consulta = _contexto.PlantillaOrdenTrabajo.AsNoTracking();
+
+        if (soloAprobadas)
+        {
+            // El estado vive en tabla propia (no se le agrega nada a la tabla legacy). EXISTS
+            // se traduce a SQL y se aplica antes del COUNT y de la paginación: el total del
+            // selector nunca cuenta plantillas pendientes.
+            consulta = consulta.Where(p => _contexto.PlantillaEstado
+                .AsNoTracking()
+                .Any(e => e.Plantilla == p.Plantilla && e.Aprobada));
+        }
 
         if (soloActivas)
         {

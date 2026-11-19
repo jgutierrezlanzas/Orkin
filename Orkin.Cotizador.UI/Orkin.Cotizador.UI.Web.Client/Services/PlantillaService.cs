@@ -35,16 +35,21 @@ public sealed class PlantillaService
         return respuesta?.Datos ?? [];
     }
 
-    /// <summary>Búsqueda paginada: el selector no carga las más de 3.000 plantillas de una vez.</summary>
+    /// <summary>
+    /// Búsqueda paginada: el selector no carga las más de 3.000 plantillas de una vez y por defecto
+    /// solo pide aprobadas.
+    /// </summary>
     public async Task<PaginatedPlantillas> ListarPaginadoAsync(
         int pagina, int tamanio, string? texto = null, string? cliente = null,
-        bool soloActivas = true, CancellationToken cancellationToken = default)
+        bool soloActivas = true, bool soloAprobadas = true,
+        CancellationToken cancellationToken = default)
     {
         var parametros = new List<string>
         {
             $"pagina={pagina}",
             $"tamanio={tamanio}",
-            $"soloActivas={soloActivas.ToString().ToLowerInvariant()}"
+            $"soloActivas={soloActivas.ToString().ToLowerInvariant()}",
+            $"soloAprobadas={soloAprobadas.ToString().ToLowerInvariant()}"
         };
 
         if (!string.IsNullOrWhiteSpace(texto))

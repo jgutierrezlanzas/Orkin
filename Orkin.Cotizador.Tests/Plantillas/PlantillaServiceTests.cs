@@ -240,29 +240,41 @@ public sealed class PlantillaServiceTests
     {
         await using var laboratorio = new Laboratorio();
         var servicio = Servicio(laboratorio);
-        await servicio.CrearAsync(DatosBase("APLICACION NOCTURNA"));
-        await servicio.CrearAsync(DatosBase("AREAS COMUNES") with { Cliente = "000092" });
+        var nocturna = await servicio.CrearAsync(DatosBase("APLICACION NOCTURNA"));
+        var areasComunes = await servicio.CrearAsync(
+            DatosBase("AREAS COMUNES") with { Cliente = "000092" });
+        await servicio.AprobarAsync(nocturna.Cabecera.Plantilla);
+        await servicio.AprobarAsync(areasComunes.Cabecera.Plantilla);
 
-        var primera = await servicio.ListarPaginadoAsync(1, 1, soloActivas: false);
+        // Pendiente: no debe aparecer en el selector ni contarse en el total.
+        var pendiente = await servicio.CrearAsync(DatosBase("SIN APROBAR"));
+
+        var primera = await servicio.ListarPaginadoAsync(
+            1, 1, soloActivas: false, soloAprobadas: true);
         Assert.Equal(2, primera.Total);
         Assert.Single(primera.Items);
         Assert.Equal(1, primera.Pagina);
         Assert.Equal(1, primera.TamanoPagina);
 
-        var segunda = await servicio.ListarPaginadoAsync(2, 1, soloActivas: false);
+        var segunda = await servicio.ListarPaginadoAsync(
+            2, 1, soloActivas: false, soloAprobadas: true);
         Assert.Equal(2, segunda.Total);
         Assert.Single(segunda.Items);
         Assert.NotEqual(
             primera.Items[0].Cabecera.Plantilla,
             segunda.Items[0].Cabecera.Plantilla);
+        Assert.DoesNotContain(
+            pendiente.Cabecera.Plantilla,
+            primera.Items.Concat(segunda.Items).Select(i => i.Cabecera.Plantilla));
 
         var filtrada = await servicio.ListarPaginadoAsync(
-            1, 10, texto: "NOCTURNA", cliente: "000081", soloActivas: false);
+            1, 10, texto: "NOCTURNA", cliente: "000081",
+            soloActivas: false, soloAprobadas: true);
         Assert.Equal(1, filtrada.Total);
         Assert.Single(filtrada.Items);
 
         var sinCoincidencias = await servicio.ListarPaginadoAsync(
-            1, 10, texto: "NO-EXISTE", soloActivas: false);
+            1, 10, texto: "NO-EXISTE", soloActivas: false, soloAprobadas: true);
         Assert.Equal(0, sinCoincidencias.Total);
         Assert.Empty(sinCoincidencias.Items);
     }

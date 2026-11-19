@@ -6,8 +6,8 @@
     </TitleContent>
     <DialogContent>
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-            Busque por número, cliente, locación o descripción. La búsqueda se hace en el ERP y solo
-            se muestra una página a la vez.
+            Solo se listan plantillas aprobadas. Busque por número, cliente, locación o descripción;
+            la búsqueda se hace en el ERP y solo se muestra una página a la vez.
         </MudText>
 
         <MudGrid Spacing="2" Class="mb-3">
@@ -123,7 +123,8 @@
         try
         {
             var resultado = await ServicioPlantillas.ListarPaginadoAsync(
-                state.Page + 1, state.PageSize, _texto, _cliente, _soloActivas, cancellationToken);
+                state.Page + 1, state.PageSize, _texto, _cliente, _soloActivas,
+                soloAprobadas: true, cancellationToken: cancellationToken);
 
             return new TableData<PlantillaModel>
             {
