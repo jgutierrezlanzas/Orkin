@@ -26,6 +26,14 @@ public sealed class OpcionErpModel
     public string? UnidadMedida { get; set; }
     public string? Clasificacion { get; set; }
     public decimal? Costo { get; set; }
+
+    /// <summary>Solo locaciones: contactos (1-3), teléfono/convencional, correos (1-3),
+    /// zona/departamento/municipio y coordenadas válidas del ERP.</summary>
+    public string? Contactos { get; set; }
+    public string? Telefono { get; set; }
+    public string? Correo { get; set; }
+    public string? Ubicacion { get; set; }
+    public string? Coordenadas { get; set; }
 }
 
 public sealed class OpcionesErpModel

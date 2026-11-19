@@ -433,7 +433,9 @@ public sealed record ActualizarVehiculoRequest(
 /// iniciales del técnico o actividad del tipo de servicio); <see cref="UnidadMedida"/> es la unidad
 /// de venta del artículo o de la dosificación; <see cref="Clasificacion"/> es el
 /// <c>CAT_CLIENTE</c> del cliente o la <c>CLASIFICACION</c> del artículo; <see cref="Costo"/> es el
-/// <c>COSTO_UNITARIO</c> del artículo. Ningún campo es dato propio del cotizador.
+/// <c>COSTO_UNITARIO</c> del artículo. Los cinco campos restantes solo se llenan para locaciones
+/// (<c>vvLocacionesClientes</c>): contactos, teléfono, correos, zona/departamento/municipio y
+/// coordenadas válidas. Ningún campo es dato propio del cotizador.
 /// </summary>
 public sealed record OpcionErpResponse(
     string Codigo,
@@ -441,7 +443,12 @@ public sealed record OpcionErpResponse(
     string? Detalle = null,
     string? UnidadMedida = null,
     string? Clasificacion = null,
-    decimal? Costo = null);
+    decimal? Costo = null,
+    string? Contactos = null,
+    string? Telefono = null,
+    string? Correo = null,
+    string? Ubicacion = null,
+    string? Coordenadas = null);
 
 /// <summary>Un único contrato para todas las opciones ERP que antes se capturaban como texto.</summary>
 public sealed record OpcionesErpResponse(

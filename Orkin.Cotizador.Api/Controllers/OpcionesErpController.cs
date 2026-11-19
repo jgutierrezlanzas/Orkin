@@ -25,6 +25,12 @@ public sealed class OpcionesErpController : ControllerBase
     // vvClientes y vvArticulos usan 'S'; vvTipoServicios y vvTecnicos usan 'SI'. Verificados en
     // SINCOERPORKIN: 935, 201, 43 y 14 filas activas respectivamente (consulta de solo lectura).
     private const string ActivoCorto = "S";
+    // Georreferencia de vvLocacionesClientes: de 1.888 filas, 20 tienen latitud y longitud
+    // dentro de Nicaragua; el resto son 0, NULL o centinelas (±1, ±2). Solo se muestran esas.
+    private const decimal LatitudNicaraguaMin = 10m;
+    private const decimal LatitudNicaraguaMax = 16m;
+    private const decimal LongitudNicaraguaMin = -88m;
+    private const decimal LongitudNicaraguaMax = -82m;
     private readonly CotizadorDbContext _contexto;
 
     public OpcionesErpController(CotizadorDbContext contexto)
@@ -39,18 +45,47 @@ public sealed class OpcionesErpController : ControllerBase
     {
         // El detalle de la locación es el NOMBRE del cliente, no su código: el combo debe leerse
         // solo. Si el cliente ya no está en vvClientes se conserva el código como último recurso.
-        var locaciones = await (
+        // Los campos de contacto/georreferencia se proyectan crudos y se componen en memoria:
+        // EF no traduciría los formateadores a SQL y el catálogo sigue siendo solo lectura.
+        var locacionesCrudas = await (
             from l in _contexto.VistaLocacionErp.AsNoTracking()
             where l.Activo == Activo &&
                   (string.IsNullOrWhiteSpace(cliente) || l.Cliente == cliente.Trim())
             join c in _contexto.VistaClienteErp.AsNoTracking() on l.Cliente equals c.Cliente into clientesJoin
             from c in clientesJoin.DefaultIfEmpty()
             orderby l.Codigo
-            select new OpcionErpResponse(
+            select new
+            {
                 l.Codigo,
-                string.IsNullOrWhiteSpace(l.Nombre) ? l.Codigo : l.Nombre!,
-                c == null || string.IsNullOrWhiteSpace(c.NombreCliente) ? l.Cliente : c.NombreCliente))
+                Nombre = string.IsNullOrWhiteSpace(l.Nombre) ? l.Codigo : l.Nombre!,
+                Cliente = c == null || string.IsNullOrWhiteSpace(c.NombreCliente) ? l.Cliente : c.NombreCliente,
+                l.Contacto1,
+                l.Contacto2,
+                l.Contacto3,
+                l.Telefono,
+                l.Convencional,
+                l.Correo1,
+                l.Correo2,
+                l.Correo3,
+                l.ZonaBarrio,
+                l.CodigoDepartamento,
+                l.CodigoMunicipio,
+                l.Latitud,
+                l.Longitud
+            })
             .ToListAsync(cancellationToken);
+
+        var locaciones = locacionesCrudas
+            .Select(l => new OpcionErpResponse(
+                Codigo: l.Codigo,
+                Descripcion: l.Nombre,
+                Detalle: l.Cliente,
+                Contactos: Unir(l.Contacto1, l.Contacto2, l.Contacto3),
+                Telefono: Unir(l.Telefono, l.Convencional),
+                Correo: Unir(l.Correo1, l.Correo2, l.Correo3),
+                Ubicacion: DescribirUbicacion(l.ZonaBarrio, l.CodigoDepartamento, l.CodigoMunicipio),
+                Coordenadas: FormatearCoordenadas(l.Latitud, l.Longitud)))
+            .ToList();
 
         var vehiculos = await _contexto.VistaVehiculoErp
             .AsNoTracking()
@@ -194,6 +229,59 @@ public sealed class OpcionesErpController : ControllerBase
                 v.Codigo,
                 string.IsNullOrWhiteSpace(v.Descripcion) ? v.Codigo : v.Descripcion!))
             .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Junta los valores no vacíos del ERP en un solo texto legible.</summary>
+    private static string? Unir(params string?[] valores)
+    {
+        var partes = valores
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Select(v => v!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return partes.Length == 0 ? null : string.Join(" · ", partes);
+    }
+
+    private static string? DescribirUbicacion(string? zona, string? departamento, string? municipio)
+    {
+        var partes = new List<string>();
+        if (!string.IsNullOrWhiteSpace(zona))
+        {
+            partes.Add(zona.Trim());
+        }
+
+        var dep = string.IsNullOrWhiteSpace(departamento) ? null : departamento.Trim();
+        var mun = string.IsNullOrWhiteSpace(municipio) ? null : municipio.Trim();
+        if (dep != null || mun != null)
+        {
+            partes.Add($"D.{dep ?? "-"} / M.{mun ?? "-"}");
+        }
+
+        return partes.Count == 0 ? null : string.Join(" · ", partes);
+    }
+
+    /// <summary>
+    /// Muestra la georreferencia solo si ambas columnas caen en el rango de Nicaragua. Los ceros,
+    /// nulos y centinelas que hay en el ERP se dejan sin dato en lugar de pintarse como coordenadas.
+    /// </summary>
+    private static string? FormatearCoordenadas(decimal? latitud, decimal? longitud)
+    {
+        if (!latitud.HasValue || !longitud.HasValue)
+        {
+            return null;
+        }
+
+        var lat = latitud.Value;
+        var lon = longitud.Value;
+        if (lat < LatitudNicaraguaMin || lat > LatitudNicaraguaMax ||
+            lon < LongitudNicaraguaMin || lon > LongitudNicaraguaMax)
+        {
+            return null;
+        }
+
+        return $"{lat.ToString("F6", CultureInfo.InvariantCulture)}, " +
+               $"{lon.ToString("F6", CultureInfo.InvariantCulture)}";
     }
 
     private static string? DetalleVehiculo(string? placa, string? tipo)

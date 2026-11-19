@@ -1080,6 +1080,20 @@ public class CotizadorDbContext : DbContext
         modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Nombre).HasColumnName("LOCACION_NOMBRE").HasMaxLength(50).IsUnicode(false);
         modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Cliente).HasColumnName("CLIENTE").HasMaxLength(20).IsUnicode(false);
         modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Activo).HasColumnName("ACTIVO").HasMaxLength(2).IsUnicode(false);
+        // Datos de contacto y georreferencia de la misma vista; no se copian ni migran (D-20/D-22).
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Contacto1).HasColumnName("CONTACTO1");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Contacto2).HasColumnName("CONTACTO2");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Contacto3).HasColumnName("CONTACTO3");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Telefono).HasColumnName("TELEFONO");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Convencional).HasColumnName("CONVENCIONAL");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Correo1).HasColumnName("CORREO1");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Correo2).HasColumnName("CORREO2");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Correo3).HasColumnName("CORREO3");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.ZonaBarrio).HasColumnName("ZONABARRIO");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.CodigoDepartamento).HasColumnName("CODDEP");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.CodigoMunicipio).HasColumnName("CODMUN");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Latitud).HasColumnName("U_LATITUD");
+        modelBuilder.Entity<VistaLocacionErp>().Property(v => v.Longitud).HasColumnName("U_LONGITUD");
 
         ConfigurarVistaErp<VistaTipoServicioErp>(modelBuilder, "vvTipoServicios", "Codigo", "CODIGO", 4);
         modelBuilder.Entity<VistaTipoServicioErp>().Property(v => v.Descripcion).HasColumnName("DESCRIPCION").HasMaxLength(50).IsUnicode(false);

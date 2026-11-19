@@ -16,12 +16,30 @@ public class VistaClienteErp
     public string? Activo { get; set; }
 }
 
+/// <summary>
+/// <c>vvLocacionesClientes</c>: además del código y el cliente, la vista trae los contactos,
+/// teléfonos, correos, zona/departamento/municipio y la georreferencia que capturaba el WinForms.
+/// Solo se leen; el cotizador sigue guardando únicamente el código de la locación.
+/// </summary>
 public class VistaLocacionErp
 {
     public string Codigo { get; set; } = null!;
     public string? Nombre { get; set; }
     public string? Cliente { get; set; }
     public string? Activo { get; set; }
+    public string? Contacto1 { get; set; }
+    public string? Contacto2 { get; set; }
+    public string? Contacto3 { get; set; }
+    public string? Telefono { get; set; }
+    public string? Convencional { get; set; }
+    public string? Correo1 { get; set; }
+    public string? Correo2 { get; set; }
+    public string? Correo3 { get; set; }
+    public string? ZonaBarrio { get; set; }
+    public string? CodigoDepartamento { get; set; }
+    public string? CodigoMunicipio { get; set; }
+    public decimal? Latitud { get; set; }
+    public decimal? Longitud { get; set; }
 }
 
 public class VistaTipoServicioErp

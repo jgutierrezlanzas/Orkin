@@ -31,6 +31,14 @@
                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-0" Style="max-width: 320px;" />
     </div>
 
+    @if (_slug == "locaciones" && !_cargando)
+    {
+        <MudText Typo="Typo.caption" Class="mb-3">
+            Contactos, teléfonos y correos vienen de <b>vvLocacionesClientes</b>. La georreferencia
+            se muestra solo cuando el ERP tiene latitud y longitud válidas para Nicaragua.
+        </MudText>
+    }
+
     @if (_cargando)
     {
         <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
@@ -49,6 +57,11 @@
                 @if (_tieneUnidad) { <MudTh>Unidad</MudTh> }
                 @if (_tieneClasificacion) { <MudTh>Clasificación</MudTh> }
                 @if (_tieneCosto) { <MudTh>Costo</MudTh> }
+                @if (_tieneContactos) { <MudTh>Contactos</MudTh> }
+                @if (_tieneTelefono) { <MudTh>Teléfono</MudTh> }
+                @if (_tieneCorreo) { <MudTh>Correo</MudTh> }
+                @if (_tieneUbicacion) { <MudTh>Ubicación</MudTh> }
+                @if (_tieneCoordenadas) { <MudTh>Georreferencia</MudTh> }
                 <MudTh Style="text-align: right;">Acción</MudTh>
             </HeaderContent>
             <RowTemplate>
@@ -58,6 +71,11 @@
                 @if (_tieneUnidad) { <MudTd DataLabel="Unidad">@(context.UnidadMedida ?? "-")</MudTd> }
                 @if (_tieneClasificacion) { <MudTd DataLabel="Clasificación">@(context.Clasificacion ?? "-")</MudTd> }
                 @if (_tieneCosto) { <MudTd DataLabel="Costo">@(context.Costo?.ToString("N2") ?? "-")</MudTd> }
+                @if (_tieneContactos) { <MudTd DataLabel="Contactos">@(context.Contactos ?? "-")</MudTd> }
+                @if (_tieneTelefono) { <MudTd DataLabel="Teléfono">@(context.Telefono ?? "-")</MudTd> }
+                @if (_tieneCorreo) { <MudTd DataLabel="Correo">@(context.Correo ?? "-")</MudTd> }
+                @if (_tieneUbicacion) { <MudTd DataLabel="Ubicación">@(context.Ubicacion ?? "-")</MudTd> }
+                @if (_tieneCoordenadas) { <MudTd DataLabel="Georreferencia">@(context.Coordenadas ?? "-")</MudTd> }
                 <MudTd Style="text-align: right;">
                     <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small"
                                    Title="Copiar código ERP" OnClick="@(() => Copiar(context.Codigo))" />
@@ -106,6 +124,11 @@
     private bool _tieneUnidad;
     private bool _tieneClasificacion;
     private bool _tieneCosto;
+    private bool _tieneContactos;
+    private bool _tieneTelefono;
+    private bool _tieneCorreo;
+    private bool _tieneUbicacion;
+    private bool _tieneCoordenadas;
 
     protected override async Task OnInitializedAsync()
     {
@@ -151,6 +174,11 @@
             _tieneUnidad = _filas.Any(f => !string.IsNullOrWhiteSpace(f.UnidadMedida));
             _tieneClasificacion = _filas.Any(f => !string.IsNullOrWhiteSpace(f.Clasificacion));
             _tieneCosto = _filas.Any(f => f.Costo.HasValue);
+            _tieneContactos = _filas.Any(f => !string.IsNullOrWhiteSpace(f.Contactos));
+            _tieneTelefono = _filas.Any(f => !string.IsNullOrWhiteSpace(f.Telefono));
+            _tieneCorreo = _filas.Any(f => !string.IsNullOrWhiteSpace(f.Correo));
+            _tieneUbicacion = _filas.Any(f => !string.IsNullOrWhiteSpace(f.Ubicacion));
+            _tieneCoordenadas = _filas.Any(f => !string.IsNullOrWhiteSpace(f.Coordenadas));
         }
         finally
         {
@@ -175,7 +203,12 @@
                 f.Descripcion.Contains(texto, StringComparison.OrdinalIgnoreCase) ||
                 (f.Detalle?.Contains(texto, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (f.UnidadMedida?.Contains(texto, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (f.Clasificacion?.Contains(texto, StringComparison.OrdinalIgnoreCase) ?? false))
+                (f.Clasificacion?.Contains(texto, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (f.Contactos?.Contains(texto, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (f.Telefono?.Contains(texto, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (f.Correo?.Contains(texto, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (f.Ubicacion?.Contains(texto, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (f.Coordenadas?.Contains(texto, StringComparison.OrdinalIgnoreCase) ?? false))
               .ToList();
     }
 
