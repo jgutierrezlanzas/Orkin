@@ -62,13 +62,15 @@
                                  Label="Vehículo (código ERP)" Clearable="true" />
             </MudItem>
             <MudItem xs="12" md="4">
-                <MudSelect T="long?" @bind-Value="Modelo.Plantilla" Label="Plantilla de orden de trabajo" Variant="Variant.Outlined"
-                           Margin="Margin.Dense" Dense="true" Clearable="true" Required="true" RequiredError="Seleccione una plantilla">
-                    @foreach (var plantilla in _plantillas)
-                    {
-                        <MudSelectItem T="long?" Value="@plantilla.Plantilla">@plantilla.Plantilla — @plantilla.ClienteNombre</MudSelectItem>
-                    }
-                </MudSelect>
+                <div class="d-flex align-end gap-1">
+                    <MudTextField Value="@TextoPlantilla" Label="Plantilla de orden de trabajo"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true"
+                                  Class="flex-grow-1" Required="true" RequiredError="Seleccione una plantilla"
+                                  HelperText="Use Seleccionar para buscar por número, cliente o descripción." />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                               StartIcon="@Icons.Material.Filled.Search" OnClick="ElegirPlantilla"
+                               Style="height: 36px; white-space: nowrap;">Seleccionar</MudButton>
+                </div>
             </MudItem>
             <MudItem xs="12" md="4">
                 <MudTextField @bind-Value="Modelo.IdCalendario" Label="Evento / ID calendario (opcional)" Variant="Variant.Outlined" Margin="Margin.Dense"
@@ -118,10 +120,13 @@
     [Inject]
     private ISnackbar Snackbar { get; set; } = null!;
 
+    [Inject]
+    private IDialogService Dialogos { get; set; } = null!;
+
     // Cliente, locación, tipo de servicio, vehículo y técnicos salen de las vv* (D-24); las
     // plantillas son entidades de la plataforma, no un catálogo espejo del ERP.
     private OpcionesErpModel _opciones = new();
-    private List<PlantillaModel> _plantillas = [];
+    private PlantillaModel? _plantillaSeleccionada;
     private IReadOnlyCollection<string> _tecnicosSeleccionados = new List<string>();
     private string? _error;
 
@@ -133,12 +138,22 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var tareas = new Task[]
+        await CargarOpciones();
+
+        // En edición solo se consulta la plantilla ya asociada: nada de cargar las 3.000+
+        // plantillas para pintar un combo que además era innavegable.
+        if (Modelo.Plantilla is { } id)
         {
-            CargarOpciones(),
-            Cargar(() => ServicioPlantillas.ListarAsync(), lista => _plantillas = lista)
-        };
-        await Task.WhenAll(tareas);
+            try
+            {
+                _plantillaSeleccionada = await ServicioPlantillas.ObtenerAsync(id);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"No se pudo cargar la plantilla {id}: {ex.Message}", Severity.Error);
+            }
+        }
+
         _tecnicosSeleccionados = Modelo.Tecnicos
             .Select(t => t.CodigoTecnico)
             .Where(c => !string.IsNullOrWhiteSpace(c))
@@ -149,8 +164,47 @@
     private async Task CargarOpciones()
         => _opciones = await Catalogos.ListarOpcionesErpAsync();
 
-    private static async Task Cargar<T>(Func<Task<List<T>>> obtener, Action<List<T>> asignar)
-        => asignar(await obtener());
+    private string TextoPlantilla
+    {
+        get
+        {
+            if (_plantillaSeleccionada is { } plantilla)
+            {
+                var cliente = string.IsNullOrWhiteSpace(plantilla.ClienteNombre)
+                    ? string.Empty
+                    : $" · {plantilla.ClienteNombre}";
+                return $"{plantilla.Plantilla}{cliente}";
+            }
+
+            return Modelo.Plantilla is { } id ? $"Plantilla {id}" : string.Empty;
+        }
+    }
+
+    private async Task ElegirPlantilla()
+    {
+        var parametros = new DialogParameters<SelectorPlantillaDialogo>
+        {
+            { d => d.PlantillaSeleccionada, Modelo.Plantilla }
+        };
+        var opciones = new DialogOptions
+        {
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true,
+            CloseButton = true,
+            CloseOnEscapeKey = true
+        };
+
+        var dialogo = await Dialogos.ShowAsync<SelectorPlantillaDialogo>(
+            "Seleccionar plantilla", parametros, opciones);
+        var resultado = await dialogo.Result;
+        if (resultado.Canceled || resultado.Data is not PlantillaModel plantilla)
+        {
+            return;
+        }
+
+        _plantillaSeleccionada = plantilla;
+        Modelo.Plantilla = plantilla.Plantilla;
+    }
 
     /// <summary>Descripción primero, código entre paréntesis: nunca solo el código.</summary>
     private static string TextoOpcion(OpcionErpModel opcion)

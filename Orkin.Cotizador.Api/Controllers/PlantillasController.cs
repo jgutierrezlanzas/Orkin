@@ -38,6 +38,30 @@ public sealed class PlantillasController : ControllerBase
         return ApiResponse<IReadOnlyList<PlantillaResumenResponse>>.Ok(dtos).AHttp();
     }
 
+    /// <summary>
+    /// Listado paginado para el selector de plantillas: el modal filtra en servidor y solo recibe
+    /// la página visible. La ruta <c>buscar</c> no colisiona con <c>{plantilla:long}</c>.
+    /// </summary>
+    [HttpGet("buscar")]
+    public async Task<IResult> Buscar(
+        [FromQuery] int pagina = 1,
+        [FromQuery] int tamanio = 20,
+        [FromQuery] string? texto = null,
+        [FromQuery] string? cliente = null,
+        [FromQuery] bool soloActivas = true,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _servicio.ListarPaginadoAsync(
+            Math.Max(1, pagina), Math.Clamp(tamanio, 1, 100),
+            texto, cliente, soloActivas, cancellationToken);
+
+        var items = resultado.Items.Select(AResumen).ToList();
+        var paginado = new PaginatedResponse<PlantillaResumenResponse>(
+            items, resultado.Total, resultado.Pagina, resultado.TamanoPagina);
+
+        return ApiResponse<PaginatedResponse<PlantillaResumenResponse>>.Ok(paginado).AHttp();
+    }
+
     [HttpGet("{plantilla:long}")]
     public async Task<IResult> Obtener(long plantilla, CancellationToken cancellationToken)
     {

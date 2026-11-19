@@ -236,6 +236,38 @@ public sealed class PlantillaServiceTests
     }
 
     [Fact]
+    public async Task ListarPaginado_FiltraEnServidorYDevuelveTotal()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio);
+        await servicio.CrearAsync(DatosBase("APLICACION NOCTURNA"));
+        await servicio.CrearAsync(DatosBase("AREAS COMUNES") with { Cliente = "000092" });
+
+        var primera = await servicio.ListarPaginadoAsync(1, 1, soloActivas: false);
+        Assert.Equal(2, primera.Total);
+        Assert.Single(primera.Items);
+        Assert.Equal(1, primera.Pagina);
+        Assert.Equal(1, primera.TamanoPagina);
+
+        var segunda = await servicio.ListarPaginadoAsync(2, 1, soloActivas: false);
+        Assert.Equal(2, segunda.Total);
+        Assert.Single(segunda.Items);
+        Assert.NotEqual(
+            primera.Items[0].Cabecera.Plantilla,
+            segunda.Items[0].Cabecera.Plantilla);
+
+        var filtrada = await servicio.ListarPaginadoAsync(
+            1, 10, texto: "NOCTURNA", cliente: "000081", soloActivas: false);
+        Assert.Equal(1, filtrada.Total);
+        Assert.Single(filtrada.Items);
+
+        var sinCoincidencias = await servicio.ListarPaginadoAsync(
+            1, 10, texto: "NO-EXISTE", soloActivas: false);
+        Assert.Equal(0, sinCoincidencias.Total);
+        Assert.Empty(sinCoincidencias.Items);
+    }
+
+    [Fact]
     public async Task Aprobar_BloqueaEdicionYCopiaYRegistraLaIntencion()
     {
         await using var laboratorio = new Laboratorio();

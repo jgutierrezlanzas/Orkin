@@ -16,6 +16,13 @@ public sealed record PlantillaResumen(
     string? ClienteNombre,
     PlantillaEstadoInfo Estado);
 
+/// <summary>Página de la grilla de selección: evita cargar miles de plantillas en el cliente.</summary>
+public sealed record PlantillaListadoPaginado(
+    IReadOnlyList<PlantillaResumen> Items,
+    int Total,
+    int Pagina,
+    int TamanoPagina);
+
 /// <summary>Una plantilla completa: cabecera legacy y sus tres colecciones en las tablas originales.</summary>
 public sealed record PlantillaCompleta(
     PlantillaOrdenTrabajo Cabecera,
@@ -111,6 +118,43 @@ public sealed class PlantillaService
         bool soloActivas = true,
         CancellationToken cancellationToken = default)
     {
+        var cabeceras = await Filtrar(texto, cliente, soloActivas)
+            .OrderBy(p => p.Plantilla)
+            .ToListAsync(cancellationToken);
+
+        return await AResumenesAsync(cabeceras, cancellationToken);
+    }
+
+    /// <summary>
+    /// Variante paginada para el selector de plantillas de las visitas. El filtro se aplica en SQL
+    /// y solo se traen las hijas y los estados del rango de la página, no de las 3.500 plantillas.
+    /// </summary>
+    public async Task<PlantillaListadoPaginado> ListarPaginadoAsync(
+        int pagina,
+        int tamanio,
+        string? texto = null,
+        string? cliente = null,
+        bool soloActivas = true,
+        CancellationToken cancellationToken = default)
+    {
+        var paginaNormalizada = Math.Max(1, pagina);
+        var tamanioNormalizado = Math.Clamp(tamanio, 1, 100);
+        var consulta = Filtrar(texto, cliente, soloActivas);
+
+        var total = await consulta.CountAsync(cancellationToken);
+        var cabeceras = await consulta
+            .OrderBy(p => p.Plantilla)
+            .Skip((paginaNormalizada - 1) * tamanioNormalizado)
+            .Take(tamanioNormalizado)
+            .ToListAsync(cancellationToken);
+
+        var items = await AResumenesAsync(cabeceras, cancellationToken);
+        return new PlantillaListadoPaginado(items, total, paginaNormalizada, tamanioNormalizado);
+    }
+
+    private IQueryable<PlantillaOrdenTrabajo> Filtrar(
+        string? texto, string? cliente, bool soloActivas)
+    {
         var consulta = _contexto.PlantillaOrdenTrabajo.AsNoTracking();
 
         if (soloActivas)
@@ -136,17 +180,20 @@ public sealed class PlantillaService
                 (esNumero && p.Plantilla == numero));
         }
 
-        var cabeceras = await consulta
-            .OrderBy(p => p.Plantilla)
-            .ToListAsync(cancellationToken);
+        return consulta;
+    }
 
+    private async Task<IReadOnlyList<PlantillaResumen>> AResumenesAsync(
+        List<PlantillaOrdenTrabajo> cabeceras,
+        CancellationToken cancellationToken)
+    {
         if (cabeceras.Count == 0)
         {
             return [];
         }
 
-        // Las hijas se cuentan por rango de PLANTILLA en vez de por IN (...): hay más de 3.500
-        // plantillas y un IN con todos los ids supera el límite de parámetros de SQL Server.
+        // Las hijas se cuentan por rango de PLANTILLA en vez de por IN (...): incluso una sola
+        // página puede tener ids muy separados y un IN extenso supera los parámetros de SQL Server.
         var desde = LimiteInt(cabeceras.Min(p => p.Plantilla));
         var hasta = LimiteInt(cabeceras.Max(p => p.Plantilla));
 

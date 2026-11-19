@@ -37,6 +37,15 @@ public sealed class PlantillaModel
     public bool Bloqueada => Aprobada && !Desbloqueada;
 }
 
+/// <summary>Página devuelta por <c>api/plantillas/buscar</c> para el selector de visitas.</summary>
+public sealed class PaginatedPlantillas
+{
+    public List<PlantillaModel> Items { get; set; } = [];
+    public int Total { get; set; }
+    public int Pagina { get; set; }
+    public int TamanoPagina { get; set; } = 20;
+}
+
 public sealed class PlantillaEstadoModel
 {
     public string Estado { get; set; } = "PENDIENTE";

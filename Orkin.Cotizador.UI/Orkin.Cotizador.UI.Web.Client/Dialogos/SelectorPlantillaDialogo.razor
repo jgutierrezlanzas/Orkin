@@ -1,0 +1,155 @@
+@* Selector de plantillas para alta/edición de visitas. Antes el combo cargaba las más de 3.000
+   plantillas en el navegador; acá el filtro y la paginación se resuelven en la API. *@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6" Color="Color.Primary">Seleccionar plantilla</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Busque por número, cliente, locación o descripción. La búsqueda se hace en el ERP y solo
+            se muestra una página a la vez.
+        </MudText>
+
+        <MudGrid Spacing="2" Class="mb-3">
+            <MudItem xs="12" md="5">
+                <MudTextField @bind-Value="_texto" Label="Número, cliente, locación o descripción"
+                              Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudSelect T="string?" @bind-Value="_cliente" Label="Cliente" Variant="Variant.Outlined"
+                           Margin="Margin.Dense" Dense="true" Clearable="true">
+                    @foreach (var cliente in _clientes)
+                    {
+                        <MudSelectItem T="string?" Value="@cliente.Codigo">@cliente.Descripcion (@cliente.Codigo)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="2" Class="d-flex align-center">
+                <MudCheckBox @bind-Value="_soloActivas" Label="Solo activas" Color="Color.Primary" Dense="true" />
+            </MudItem>
+            <MudItem xs="12" md="1" Class="d-flex align-center justify-end">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.Search" OnClick="Buscar">Buscar</MudButton>
+            </MudItem>
+        </MudGrid>
+
+        <MudTable @key="_busquedaKey" T="PlantillaModel" ServerData="@BuscarAsync"
+                  Hover="true" Dense="true" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>Plantilla</MudTh>
+                <MudTh>Cliente</MudTh>
+                <MudTh>Descripción del trabajo</MudTh>
+                <MudTh>Locación</MudTh>
+                <MudTh>Estado</MudTh>
+                <MudTh>Acción</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Plantilla">@context.Plantilla</MudTd>
+                <MudTd DataLabel="Cliente">@context.ClienteNombre</MudTd>
+                <MudTd DataLabel="Descripción">@context.DescripcionTrabajo</MudTd>
+                <MudTd DataLabel="Locación">@context.Locacion</MudTd>
+                <MudTd DataLabel="Estado">
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                             Color="@ColorEstado(context.Estado)">@context.Estado</MudChip>
+                </MudTd>
+                <MudTd>
+                    <MudButton Variant="@(context.Plantilla == PlantillaSeleccionada ? Variant.Outlined : Variant.Filled)"
+                               Color="Color.Primary" Size="Size.Small"
+                               OnClick="@(() => Elegir(context))">
+                        @(context.Plantilla == PlantillaSeleccionada ? "Seleccionada" : "Seleccionar")
+                    </MudButton>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Class="pa-4 mud-text-secondary">
+                    No hay plantillas con esos filtros.
+                </MudText>
+            </NoRecordsContent>
+            <PagerContent>
+                <MudTablePager RowsPerPageString="Filas por página" />
+            </PagerContent>
+        </MudTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="Cancelar">Cancelar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialogo { get; set; } = null!;
+
+    [Parameter]
+    public long? PlantillaSeleccionada { get; set; }
+
+    [Inject]
+    private PlantillaService ServicioPlantillas { get; set; } = null!;
+
+    [Inject]
+    private CatalogoService Catalogos { get; set; } = null!;
+
+    [Inject]
+    private ISnackbar Snackbar { get; set; } = null!;
+
+    private List<OpcionErpModel> _clientes = [];
+    private string? _texto;
+    private string? _cliente;
+    private bool _soloActivas = true;
+    private int _busquedaKey;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _clientes = (await Catalogos.ListarOpcionesErpAsync()).Clientes;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudieron cargar los clientes: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private Task Buscar()
+    {
+        // Recrear la tabla devuelve la paginación a la primera página después de cambiar filtros.
+        _busquedaKey++;
+        return Task.CompletedTask;
+    }
+
+    private async Task<TableData<PlantillaModel>> BuscarAsync(
+        TableState state, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resultado = await ServicioPlantillas.ListarPaginadoAsync(
+                state.Page + 1, state.PageSize, _texto, _cliente, _soloActivas, cancellationToken);
+
+            return new TableData<PlantillaModel>
+            {
+                Items = resultado.Items,
+                TotalItems = resultado.Total
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudieron cargar las plantillas: {ex.Message}", Severity.Error);
+            return new TableData<PlantillaModel>();
+        }
+    }
+
+    private static Color ColorEstado(string? estado) => estado switch
+    {
+        "BLOQUEADA" => Color.Error,
+        "DESBLOQUEADA" => Color.Warning,
+        _ => Color.Success
+    };
+
+    private void Elegir(PlantillaModel plantilla) => Dialogo.Close(DialogResult.Ok(plantilla));
+
+    private void Cancelar() => Dialogo.Cancel();
+}

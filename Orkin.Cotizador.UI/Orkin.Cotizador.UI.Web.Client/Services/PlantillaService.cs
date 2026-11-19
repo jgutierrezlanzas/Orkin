@@ -35,6 +35,33 @@ public sealed class PlantillaService
         return respuesta?.Datos ?? [];
     }
 
+    /// <summary>Búsqueda paginada: el selector no carga las más de 3.000 plantillas de una vez.</summary>
+    public async Task<PaginatedPlantillas> ListarPaginadoAsync(
+        int pagina, int tamanio, string? texto = null, string? cliente = null,
+        bool soloActivas = true, CancellationToken cancellationToken = default)
+    {
+        var parametros = new List<string>
+        {
+            $"pagina={pagina}",
+            $"tamanio={tamanio}",
+            $"soloActivas={soloActivas.ToString().ToLowerInvariant()}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(texto))
+        {
+            parametros.Add($"texto={Uri.EscapeDataString(texto.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(cliente))
+        {
+            parametros.Add($"cliente={Uri.EscapeDataString(cliente.Trim())}");
+        }
+
+        var respuesta = await _http.GetFromJsonAsync<ApiResponse<PaginatedPlantillas>>(
+            "api/plantillas/buscar?" + string.Join('&', parametros), cancellationToken);
+        return respuesta?.Datos ?? new PaginatedPlantillas();
+    }
+
     public async Task<PlantillaModel?> ObtenerAsync(long plantilla)
     {
         var respuesta = await _http.GetFromJsonAsync<ApiResponse<PlantillaModel>>($"api/plantillas/{plantilla}");
