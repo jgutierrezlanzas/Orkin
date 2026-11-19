@@ -69,3 +69,32 @@ public sealed record VisitaGuardarRequest(
     IReadOnlyList<VisitaTecnicoRequest> Tecnicos);
 
 public sealed record GenerarOrdenResponse(long IdVisita, string? OrdenNumero);
+
+/// <summary>Técnico de una visita pendiente: no tiene <c>IdVisita</c> legacy todavía.</summary>
+public sealed record VisitaPendienteTecnicoResponse(
+    int Linea,
+    string? CodigoTecnico,
+    string? Iniciales);
+
+/// <summary>
+/// Visita programada pero no confirmada. Se materializa en las tablas legacy solo al confirmarla.
+/// </summary>
+public sealed record VisitaPendienteResponse(
+    Guid Id,
+    string? IdCalendario,
+    string? Cliente,
+    string? ClienteNombre,
+    string? Locacion,
+    string? TipoServicio,
+    DateOnly? FechaInicio,
+    TimeSpan? HoraInicio,
+    DateOnly? FechaFinal,
+    TimeSpan? HoraFinal,
+    string? CodigoVehiculo,
+    int Tecnicos,
+    string? Nota,
+    long Plantilla,
+    string? DescripTrabajo,
+    string Estado,
+    long? IdVisita,
+    IReadOnlyList<VisitaPendienteTecnicoResponse> TecnicosDetalle);

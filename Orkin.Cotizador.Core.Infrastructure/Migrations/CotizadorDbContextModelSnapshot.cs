@@ -4696,6 +4696,160 @@ namespace Orkin.Cotizador.Core.Infrastructure.Migrations
                     b.ToTable("UsuarioPermiso", "seg");
                 });
 
+            modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.VisitaBorrador", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("Id")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<string>("Cliente")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("Cliente");
+
+                    b.Property<string>("CodigoVehiculo")
+                        .HasMaxLength(4)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(4)")
+                        .HasColumnName("CodigoVehiculo");
+
+                    b.Property<Guid?>("ConfirmadaPor")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("ConfirmadaPor");
+
+                    b.Property<DateTime?>("ConfirmadaUtc")
+                        .HasColumnType("datetime2(3)")
+                        .HasColumnName("ConfirmadaUtc");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("CreatedBy");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("Estado");
+
+                    b.Property<DateOnly?>("FechaFinal")
+                        .HasColumnType("date")
+                        .HasColumnName("FechaFinal");
+
+                    b.Property<DateOnly?>("FechaInicio")
+                        .HasColumnType("date")
+                        .HasColumnName("FechaInicio");
+
+                    b.Property<TimeSpan?>("HoraFinal")
+                        .HasColumnType("time")
+                        .HasColumnName("HoraFinal");
+
+                    b.Property<TimeSpan?>("HoraInicio")
+                        .HasColumnType("time")
+                        .HasColumnName("HoraInicio");
+
+                    b.Property<string>("IdCalendario")
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("IdCalendario");
+
+                    b.Property<long?>("IdVisita")
+                        .HasColumnType("bigint")
+                        .HasColumnName("IdVisita");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true)
+                        .HasColumnName("IsActive");
+
+                    b.Property<string>("Locacion")
+                        .HasMaxLength(5)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(5)")
+                        .HasColumnName("Locacion");
+
+                    b.Property<string>("Nota")
+                        .HasMaxLength(250)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(250)")
+                        .HasColumnName("Nota");
+
+                    b.Property<long>("Plantilla")
+                        .HasColumnType("bigint")
+                        .HasColumnName("Plantilla");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("RowVersion");
+
+                    b.Property<string>("TipoServicio")
+                        .HasMaxLength(4)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(4)")
+                        .HasColumnName("TipoServicio");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasColumnName("UpdatedAt")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("UpdatedBy");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Estado")
+                        .HasDatabaseName("IX_VisitaBorrador_Estado");
+
+                    b.HasIndex("IdVisita")
+                        .HasDatabaseName("IX_VisitaBorrador_IdVisita");
+
+                    b.ToTable("VisitaBorrador", "dbo");
+                });
+
+            modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.VisitaBorradorTecnico", b =>
+                {
+                    b.Property<Guid>("VisitaBorradorId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("VisitaBorradorId");
+
+                    b.Property<int>("Linea")
+                        .HasColumnType("int")
+                        .HasColumnName("Linea");
+
+                    b.Property<string>("CodigoTecnico")
+                        .HasMaxLength(4)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(4)")
+                        .HasColumnName("CodigoTecnico");
+
+                    b.Property<string>("Iniciales")
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(2)")
+                        .HasColumnName("Iniciales");
+
+                    b.HasKey("VisitaBorradorId", "Linea");
+
+                    b.ToTable("VisitaBorradorTecnico", "dbo");
+                });
+
             modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.VistaArticuloErp", b =>
                 {
                     b.Property<string>("CodigoArticulo")
@@ -5489,6 +5643,17 @@ namespace Orkin.Cotizador.Core.Infrastructure.Migrations
                     b.Navigation("Usuario");
                 });
 
+            modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.VisitaBorradorTecnico", b =>
+                {
+                    b.HasOne("Orkin.Cotizador.Core.Domain.Entidades.VisitaBorrador", "Visita")
+                        .WithMany("Tecnicos")
+                        .HasForeignKey("VisitaBorradorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Visita");
+                });
+
             modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.Cotizacion", b =>
                 {
                     b.Navigation("Aprobaciones");
@@ -5513,6 +5678,11 @@ namespace Orkin.Cotizador.Core.Infrastructure.Migrations
             modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.Usuario", b =>
                 {
                     b.Navigation("Permisos");
+                });
+
+            modelBuilder.Entity("Orkin.Cotizador.Core.Domain.Entidades.VisitaBorrador", b =>
+                {
+                    b.Navigation("Tecnicos");
                 });
 #pragma warning restore 612, 618
         }

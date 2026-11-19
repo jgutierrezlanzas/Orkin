@@ -45,6 +45,11 @@ public class CotizadorDbContext : DbContext
     // La cabecera legacy sigue intacta: aquí no se guarda una copia de sus columnas.
     public DbSet<PlantillaEstado> PlantillaEstado => Set<PlantillaEstado>();
     public DbSet<PlantillaDesbloqueoToken> PlantillaDesbloqueoToken => Set<PlantillaDesbloqueoToken>();
+    // Visita pendiente de confirmar: tabla PROPIA, migrable solo en local/Docker. Mientras está
+    // PENDIENTE la visita no toca las tablas legacy; al confirmarla se materializa allí y aquí
+    // solo queda el IdVisita asignado como constancia del origen.
+    public DbSet<VisitaBorrador> VisitaBorrador => Set<VisitaBorrador>();
+    public DbSet<VisitaBorradorTecnico> VisitaBorradorTecnico => Set<VisitaBorradorTecnico>();
     // Visitas: la agenda propia YA EXISTE en las tablas legacy (D-22). Se mapean con
     // ExcludeFromMigrations en la configuración: EF las lee/escribe, nunca las crea ni altera.
     public DbSet<ProgramacionVisitaConfirmada> ProgramacionVisitaConfirmada => Set<ProgramacionVisitaConfirmada>();
@@ -812,6 +817,7 @@ public class CotizadorDbContext : DbContext
 
         ConfigurarPlantillasLegacy(modelBuilder);
         ConfigurarPlantillaAprobacion(modelBuilder);
+        ConfigurarVisitaBorrador(modelBuilder);
         ConfigurarVisitasLegacy(modelBuilder);
         ConfigurarOrdenesLegacy(modelBuilder);
 
@@ -928,6 +934,47 @@ public class CotizadorDbContext : DbContext
         token.HasIndex(t => t.TokenHash).IsUnique().HasDatabaseName("UX_PlantillaDesbloqueoToken_Hash");
         token.HasIndex(t => new { t.Plantilla, t.ConsumidoUtc, t.ExpiraUtc })
             .HasDatabaseName("IX_PlantillaDesbloqueoToken_Vigentes");
+    }
+
+    /// <summary>
+    /// Visita pendiente de confirmar: <b>tabla propia</b>, migrable solo en local/Docker. No es una
+    /// copia de la tabla legacy sino el lugar donde vive la visita que todavía no se confirmó: las
+    /// tablas de <c>SINCOERPORKIN</c> no tienen columna de estado y su sola fila ya significa
+    /// "confirmada". Al confirmar, el servicio copia estos datos a las tablas legacy y guarda aquí
+    /// el <c>IdVisita</c> resultante.
+    /// </summary>
+    private static void ConfigurarVisitaBorrador(ModelBuilder modelBuilder)
+    {
+        var borrador = modelBuilder.Entity<VisitaBorrador>();
+        borrador.ToTable("VisitaBorrador", Esquemas.Negocio);
+        ConfigurarBase(borrador);
+        borrador.Property(v => v.IdCalendario).HasColumnName("IdCalendario").HasMaxLength(100).IsUnicode(false);
+        borrador.Property(v => v.Cliente).HasColumnName("Cliente").HasMaxLength(20).IsUnicode(false);
+        borrador.Property(v => v.Locacion).HasColumnName("Locacion").HasMaxLength(5).IsUnicode(false);
+        borrador.Property(v => v.TipoServicio).HasColumnName("TipoServicio").HasMaxLength(4).IsUnicode(false);
+        borrador.Property(v => v.FechaInicio).HasColumnName("FechaInicio").HasColumnType("date");
+        borrador.Property(v => v.HoraInicio).HasColumnName("HoraInicio").HasColumnType("time");
+        borrador.Property(v => v.FechaFinal).HasColumnName("FechaFinal").HasColumnType("date");
+        borrador.Property(v => v.HoraFinal).HasColumnName("HoraFinal").HasColumnType("time");
+        borrador.Property(v => v.CodigoVehiculo).HasColumnName("CodigoVehiculo").HasMaxLength(4).IsUnicode(false);
+        borrador.Property(v => v.Nota).HasColumnName("Nota").HasMaxLength(250).IsUnicode(false);
+        borrador.Property(v => v.Plantilla).HasColumnName("Plantilla").IsRequired();
+        borrador.Property(v => v.Estado).HasColumnName("Estado").HasMaxLength(20).IsUnicode(false).IsRequired();
+        borrador.Property(v => v.IdVisita).HasColumnName("IdVisita");
+        borrador.Property(v => v.ConfirmadaUtc).HasColumnName("ConfirmadaUtc").HasColumnType("datetime2(3)");
+        borrador.Property(v => v.ConfirmadaPor).HasColumnName("ConfirmadaPor");
+        borrador.HasIndex(v => v.Estado).HasDatabaseName("IX_VisitaBorrador_Estado");
+        borrador.HasIndex(v => v.IdVisita).HasDatabaseName("IX_VisitaBorrador_IdVisita");
+
+        var tecnico = modelBuilder.Entity<VisitaBorradorTecnico>();
+        tecnico.ToTable("VisitaBorradorTecnico", Esquemas.Negocio);
+        tecnico.HasKey(t => new { t.VisitaBorradorId, t.Linea });
+        tecnico.Property(t => t.VisitaBorradorId).HasColumnName("VisitaBorradorId").ValueGeneratedNever();
+        tecnico.Property(t => t.Linea).HasColumnName("Linea").ValueGeneratedNever();
+        tecnico.Property(t => t.CodigoTecnico).HasColumnName("CodigoTecnico").HasMaxLength(4).IsUnicode(false);
+        tecnico.Property(t => t.Iniciales).HasColumnName("Iniciales").HasMaxLength(2).IsUnicode(false);
+        tecnico.HasOne(t => t.Visita).WithMany(v => v.Tecnicos)
+            .HasForeignKey(t => t.VisitaBorradorId).OnDelete(DeleteBehavior.Cascade);
     }
 
     /// <summary>

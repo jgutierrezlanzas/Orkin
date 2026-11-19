@@ -35,6 +35,7 @@
     { "Codigo": "VISITAS.REVERSAR", "Nombre": "Reversar confirmacion", "Descripcion": "Deshacer la confirmacion de una visita sin orden de trabajo generada.", "ModuloId": "VISITAS", "Orden": 3 },
     { "Codigo": "VISITAS.GENERAR_OT", "Nombre": "Generar orden de trabajo", "Descripcion": "Generar la OT desde una visita confirmada invocando el SP legacy.", "ModuloId": "VISITAS", "Orden": 4 },
     { "Codigo": "VISITAS.IMPORTAR", "Nombre": "Importar eventos", "Descripcion": "Importar eventos de Google Calendar a la agenda propia.", "ModuloId": "VISITAS", "Orden": 5 },
+    { "Codigo": "VISITAS.CONFIRMAR", "Nombre": "Confirmar visitas", "Descripcion": "Confirmar una visita pendiente para materializarla en las tablas legacy y permitir generar su orden de trabajo.", "ModuloId": "VISITAS", "Orden": 6 },
 
     { "Codigo": "OT.VER", "Nombre": "Ver órdenes de trabajo", "Descripcion": "Ver el listado y el detalle de las órdenes sobre las tablas legacy.", "ModuloId": "OT", "Orden": 1 },
     { "Codigo": "OT.EDITAR", "Nombre": "Editar órdenes de trabajo", "Descripcion": "Generar desde visita y editar cabecera e hijas solo mientras la orden está en GE.", "ModuloId": "OT", "Orden": 2 },

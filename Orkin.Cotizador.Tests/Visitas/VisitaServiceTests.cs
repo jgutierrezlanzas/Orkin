@@ -189,4 +189,139 @@ public sealed class VisitaServiceTests
         Assert.Equal("evento-1", filtradas[0].Visita.IdCalendario);
         Assert.Empty(sinCoincidencias);
     }
+
+    // ── Visita pendiente de confirmar (Bloque B) ──────────────────────────────────
+
+    [Fact]
+    public async Task CrearPendiente_NoEscribeEnTablasLegacy()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio, new GeneradorFalso());
+
+        var pendiente = await servicio.CrearPendienteAsync(DatosBase());
+
+        Assert.Equal(VisitaBorradorEstado.Pendiente, pendiente.Borrador.Estado);
+        Assert.Null(pendiente.Borrador.IdVisita);
+        Assert.Equal(2, pendiente.Tecnicos.Count);
+        Assert.Single(await laboratorio.Contexto.VisitaBorrador.ToListAsync());
+        Assert.Equal(2, await laboratorio.Contexto.VisitaBorradorTecnico.CountAsync());
+        Assert.Empty(await laboratorio.Contexto.ProgramacionVisitaConfirmada.ToListAsync());
+        Assert.Empty(await laboratorio.Contexto.ProgramacionVisitaDetalleConfirmada.ToListAsync());
+        Assert.Empty(await laboratorio.Contexto.PlantillaCalendario.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ListarPendientes_FiltraPorRangoClienteYPlantilla()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio, new GeneradorFalso());
+        await servicio.CrearPendienteAsync(DatosBase(evento: "e-1"));
+        await servicio.CrearPendienteAsync(DatosBase(evento: "e-2") with
+        {
+            Cliente = "000099",
+            FechaInicio = new DateOnly(2026, 12, 5),
+            Plantilla = 77
+        });
+
+        Assert.Equal(2, (await servicio.ListarPendientesAsync()).Count);
+        var filtradas = await servicio.ListarPendientesAsync(
+            new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31), cliente: "000099", plantilla: 77);
+        Assert.Single(filtradas);
+        Assert.Equal("e-2", filtradas[0].Borrador.IdCalendario);
+        Assert.Empty(await servicio.ListarPendientesAsync(cliente: "999999"));
+    }
+
+    [Fact]
+    public async Task ActualizarPendiente_ReconciliaTecnicos()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio, new GeneradorFalso());
+        var pendiente = await servicio.CrearPendienteAsync(DatosBase());
+
+        var actualizada = await servicio.ActualizarPendienteAsync(pendiente.Borrador.Id, DatosBase() with
+        {
+            Nota = "Nota corregida",
+            Tecnicos = [new VisitaTecnicoGuardar("T07", "MR")]
+        });
+
+        Assert.Equal("Nota corregida", actualizada.Borrador.Nota);
+        Assert.Single(actualizada.Tecnicos);
+        Assert.Equal("T07", actualizada.Tecnicos[0].CodigoTecnico);
+        Assert.Equal(1, await laboratorio.Contexto.VisitaBorradorTecnico.CountAsync());
+    }
+
+    [Fact]
+    public async Task EliminarPendiente_BorraBorradorYTecnicos()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio, new GeneradorFalso());
+        var pendiente = await servicio.CrearPendienteAsync(DatosBase());
+
+        await servicio.EliminarPendienteAsync(pendiente.Borrador.Id);
+
+        Assert.Empty(await laboratorio.Contexto.VisitaBorrador.ToListAsync());
+        Assert.Empty(await laboratorio.Contexto.VisitaBorradorTecnico.ToListAsync());
+        Assert.Empty(await laboratorio.Contexto.ProgramacionVisitaConfirmada.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ConfirmarPendiente_MaterializaEnLegacyYGuardaIdVisita()
+    {
+        await using var laboratorio = new Laboratorio();
+        Sembrar(laboratorio);
+        var generador = new GeneradorFalso();
+        var servicio = Servicio(laboratorio, generador);
+        var pendiente = await servicio.CrearPendienteAsync(DatosBase());
+
+        var confirmada = await servicio.ConfirmarPendienteAsync(pendiente.Borrador.Id);
+
+        Assert.Equal(8, confirmada.Visita.IdVisita);
+        Assert.Equal("evento-1", confirmada.Visita.IdCalendario);
+        Assert.Equal(2, confirmada.Tecnicos.Count);
+        using (var relectura = laboratorio.Relectura())
+        {
+            var borrador = await relectura.VisitaBorrador.SingleAsync();
+            Assert.Equal(VisitaBorradorEstado.Confirmada, borrador.Estado);
+            Assert.Equal(8, borrador.IdVisita);
+            Assert.NotNull(borrador.ConfirmadaUtc);
+            Assert.Equal(2, await relectura.ProgramacionVisitaConfirmada.CountAsync()); // la sembrada + la confirmada
+            Assert.Equal(2, await relectura.ProgramacionVisitaDetalleConfirmada.CountAsync());
+        }
+
+        // Ya confirmada no vuelve a listarse como pendiente.
+        Assert.Empty(await servicio.ListarPendientesAsync());
+    }
+
+    [Fact]
+    public async Task ConfirmarPendiente_DosVeces_FallaSinDuplicarLaVisita()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio, new GeneradorFalso());
+        var pendiente = await servicio.CrearPendienteAsync(DatosBase());
+        await servicio.ConfirmarPendienteAsync(pendiente.Borrador.Id);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.ConfirmarPendienteAsync(pendiente.Borrador.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.ActualizarPendienteAsync(pendiente.Borrador.Id, DatosBase()));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.EliminarPendienteAsync(pendiente.Borrador.Id));
+
+        Assert.Single(await laboratorio.Contexto.ProgramacionVisitaConfirmada.ToListAsync());
+    }
+
+    [Fact]
+    public async Task GenerarOrden_DesdeVisitaAunPendiente_Bloquea()
+    {
+        await using var laboratorio = new Laboratorio();
+        var generador = new GeneradorFalso();
+        var servicio = Servicio(laboratorio, generador);
+        var pendiente = await servicio.CrearPendienteAsync(DatosBase());
+
+        // La pendiente no tiene IdVisita legacy: no se le puede generar orden.
+        Assert.Null(pendiente.Borrador.IdVisita);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servicio.GenerarOrdenTrabajoAsync(pendiente.Borrador.IdVisita ?? 0));
+        Assert.Equal(0, generador.Llamadas);
+    }
 }

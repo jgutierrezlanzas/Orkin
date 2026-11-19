@@ -92,7 +92,7 @@
         <div>
             <MudText Typo="Typo.h4" Color="Color.Primary">Agenda de visitas</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Operación · visitas confirmadas sobre tablas legacy (SINCOERPORKIN)
+                Operación · visitas pendientes y confirmadas (SINCOERPORKIN)
             </MudText>
         </div>
         <div class="d-flex gap-2">
@@ -217,9 +217,9 @@
                                     {
                                         <MudChip T="VisitaModel" Size="Size.Small" Class="calendario-chip"
                                                  Style="@($"background-color:{ColorDe(visita)};color:#fff;")"
-                                                 Icon="@(visita.OrdenNumero is null ? Icons.Material.Filled.Event : Icons.Material.Filled.CheckCircle)"
+                                                 Icon="@IconoEstado(visita)"
                                                  OnClick="@(() => Seleccionar(visita))">
-                                            @visita.HoraTexto @visita.Titulo
+                                            @visita.HoraTexto @(visita.EsPendiente ? "· Pte. " : string.Empty)@visita.Titulo
                                         </MudChip>
                                     }
                                     @if (visitasDelDia.Count > 2)
@@ -288,10 +288,22 @@
                                 <MudText Typo="Typo.subtitle1" Color="Color.Primary">@_detalle.Titulo</MudText>
                                 <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@(() => _detalle = null)" aria-label="Cerrar" />
                             </div>
+                            <MudChip T="string" Size="Size.Small"
+                                     Color="@(_detalle.EsPendiente ? Color.Warning : Color.Success)"
+                                     Variant="Variant.Filled">
+                                @(_detalle.EsPendiente ? "PENDIENTE" : "CONFIRMADA")
+                            </MudChip>
                             <MudDivider Class="my-2" />
                             <MudList T="string" Dense="true">
                                 <MudListItem T="string" Icon="@Icons.Material.Filled.ConfirmationNumber">
-                                    Visita @_detalle.IdVisita · @_detalle.IdCalendario
+                                    @if (_detalle.EsPendiente)
+                                    {
+                                        <text>Visita pendiente · @_detalle.IdCalendario</text>
+                                    }
+                                    else
+                                    {
+                                        <text>Visita @_detalle.IdVisita · @_detalle.IdCalendario</text>
+                                    }
                                 </MudListItem>
                                 <MudListItem T="string" Icon="@Icons.Material.Filled.Person">
                                     Cliente @_detalle.Cliente @_detalle.ClienteNombre
@@ -306,7 +318,7 @@
                                     Vehículo @_detalle.CodigoVehiculo · Técnicos @_detalle.CantidadTecnicos
                                 </MudListItem>
                                 <MudListItem T="string" Icon="@Icons.Material.Filled.Description">
-                                    Plantilla @_detalle.Plantilla · Orden @(_detalle.OrdenNumero ?? "sin generar")
+                                    Plantilla @_detalle.Plantilla · Orden @(_detalle.EsPendiente ? "—" : _detalle.OrdenNumero ?? "sin generar")
                                 </MudListItem>
                                 @if (!string.IsNullOrWhiteSpace(_detalle.Nota))
                                 {
@@ -327,7 +339,12 @@
                                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                                StartIcon="@Icons.Material.Filled.Edit" OnClick="@(() => Editar(_detalle))">Editar</MudButton>
                                 }
-                                @if (_puedeGenerarOt && _detalle.OrdenNumero is null)
+                                @if (_detalle.EsPendiente && _puedeConfirmar)
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small"
+                                               StartIcon="@Icons.Material.Filled.CheckCircle" OnClick="@(() => Confirmar(_detalle))">Confirmar</MudButton>
+                                }
+                                @if (!_detalle.EsPendiente && _puedeGenerarOt && _detalle.OrdenNumero is null)
                                 {
                                     <MudButton Variant="Variant.Outlined" Color="Color.Secondary" Size="Size.Small"
                                                StartIcon="@Icons.Material.Filled.Assignment" OnClick="@(() => GenerarOrden(_detalle))">Generar OT</MudButton>
@@ -335,7 +352,9 @@
                                 @if (_puedeReversar)
                                 {
                                     <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small"
-                                               StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => Reversar(_detalle))">Reversar</MudButton>
+                                               StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => Reversar(_detalle))">
+                                        @(_detalle.EsPendiente ? "Descartar" : "Reversar")
+                                    </MudButton>
                                 }
                             </div>
                         }
@@ -350,6 +369,7 @@
                       RowClassFunc="@((v, i) => v == _detalle ? "mud-selected-item" : string.Empty)">
                 <HeaderContent>
                     <MudTh>Visita</MudTh>
+                    <MudTh>Estado</MudTh>
                     <MudTh>Evento</MudTh>
                     <MudTh>Cliente</MudTh>
                     <MudTh>Locación</MudTh>
@@ -361,7 +381,16 @@
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd DataLabel="Visita">
-                        <div style="cursor: pointer;" @onclick="@(() => Seleccionar(context))">@context.IdVisita</div>
+                        <div style="cursor: pointer;" @onclick="@(() => Seleccionar(context))">
+                            @(context.EsPendiente ? "—" : context.IdVisita)
+                        </div>
+                    </MudTd>
+                    <MudTd DataLabel="Estado">
+                        <MudChip T="string" Size="Size.Small"
+                                 Color="@(context.EsPendiente ? Color.Warning : Color.Success)"
+                                 Variant="Variant.Filled">
+                            @(context.EsPendiente ? "PENDIENTE" : "CONFIRMADA")
+                        </MudChip>
                     </MudTd>
                     <MudTd DataLabel="Evento"><MudText Typo="Typo.caption">@context.IdCalendario</MudText></MudTd>
                     <MudTd DataLabel="Cliente">@context.ClienteNombre</MudTd>
@@ -376,7 +405,12 @@
                             <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
                                            OnClick="@(() => Editar(context))" aria-label="Editar" />
                         }
-                        @if (_puedeGenerarOt && context.OrdenNumero is null)
+                        @if (context.EsPendiente && _puedeConfirmar)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success"
+                                           OnClick="@(() => Confirmar(context))" aria-label="Confirmar" />
+                        }
+                        @if (!context.EsPendiente && _puedeGenerarOt && context.OrdenNumero is null)
                         {
                             <MudIconButton Icon="@Icons.Material.Filled.Assignment" Size="Size.Small" Color="Color.Secondary"
                                            OnClick="@(() => GenerarOrden(context))" aria-label="Generar OT" />
@@ -384,7 +418,8 @@
                         @if (_puedeReversar)
                         {
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
-                                           OnClick="@(() => Reversar(context))" aria-label="Reversar" />
+                                           OnClick="@(() => Reversar(context))"
+                                           aria-label="@(context.EsPendiente ? "Descartar" : "Reversar")" />
                         }
                     </MudTd>
                 </RowTemplate>
@@ -428,6 +463,7 @@
     private bool _puedeReversar;
     private bool _puedeGenerarOt;
     private bool _puedeImportar;
+    private bool _puedeConfirmar;
 
     /// <summary>Cada técnico devuelto por el ERP es un calendario seleccionable.</summary>
     private IReadOnlyList<OpcionErpModel> TecnicosActivos => _tecnicos;
@@ -478,6 +514,7 @@
         _puedeReversar = estado.User.HasClaim("orkin:permiso", "VISITAS.REVERSAR");
         _puedeGenerarOt = estado.User.HasClaim("orkin:permiso", "VISITAS.GENERAR_OT");
         _puedeImportar = estado.User.HasClaim("orkin:permiso", "VISITAS.IMPORTAR");
+        _puedeConfirmar = estado.User.HasClaim("orkin:permiso", "VISITAS.CONFIRMAR");
         _rango = new DateRange(
             new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1),
             new DateTime(DateTime.Today.Year, DateTime.Today.Month,
@@ -508,10 +545,24 @@
         _cargando = true;
         try
         {
-            _visitas = await Servicio.ListarAsync(
-                _rango?.Start is { } d ? DateOnly.FromDateTime(d) : null,
-                _rango?.End is { } h ? DateOnly.FromDateTime(h) : null,
-                _texto, _cliente, _plantilla);
+            DateOnly? desde = _rango?.Start is { } d ? DateOnly.FromDateTime(d) : null;
+            DateOnly? hasta = _rango?.End is { } h ? DateOnly.FromDateTime(h) : null;
+
+            // Pendientes y confirmadas se listan juntas en la agenda. Las pendientes todavía no
+            // tienen fila en legacy: su clave es el Guid del borrador, no un IdVisita.
+            var tareas = new List<Task<List<VisitaModel>>>
+            {
+                Servicio.ListarAsync(desde, hasta, _texto, _cliente, _plantilla),
+                Servicio.ListarPendientesAsync(desde, hasta, _texto, _cliente, _plantilla)
+            };
+            var listas = await Task.WhenAll(tareas);
+            _visitas = listas.SelectMany(v => v)
+                .OrderBy(v => v.FechaInicio).ThenBy(v => v.HoraInicio).ToList();
+
+            if (_detalle is not null)
+            {
+                _detalle = _visitas.FirstOrDefault(v => MismoRegistro(v, _detalle!));
+            }
         }
         catch (Exception ex)
         {
@@ -522,6 +573,12 @@
             _cargando = false;
         }
     }
+
+    /// <summary>Compara por la clave que realmente identifica el registro (legacy o borrador).</summary>
+    private static bool MismoRegistro(VisitaModel a, VisitaModel b)
+        => a.EsPendiente || b.EsPendiente
+            ? a.IdBorrador == b.IdBorrador
+            : a.IdVisita == b.IdVisita;
 
     private void CambiarMes(int delta)
     {
@@ -549,6 +606,12 @@
                                       v.FechaInicio is { } f &&
                                       f.Year == dia.Year && f.Month == dia.Month && f.Day == dia.Day)
             .OrderBy(v => v.HoraInicio).ToList();
+
+    private static string IconoEstado(VisitaModel visita) => visita.EsPendiente
+        ? Icons.Material.Filled.Schedule
+        : visita.OrdenNumero is null
+            ? Icons.Material.Filled.Event
+            : Icons.Material.Filled.CheckCircle;
 
     /// <summary>Color del primer técnico activo asignado; si no hay, el corporativo.</summary>
     private string ColorDe(VisitaModel visita)
@@ -591,7 +654,9 @@
     {
         try
         {
-            _detalle = await Servicio.ObtenerAsync(visita.IdVisita) ?? visita;
+            _detalle = visita.EsPendiente
+                ? await Servicio.ObtenerPendienteAsync(visita.IdBorrador!.Value) ?? visita
+                : await Servicio.ObtenerAsync(visita.IdVisita) ?? visita;
         }
         catch (Exception ex)
         {
@@ -603,6 +668,7 @@
     {
         var modelo = new VisitaGuardarModel
         {
+            Pendiente = true,
             FechaInicio = DateOnly.FromDateTime(dia ?? DateTime.Today),
             HoraInicio = new TimeSpan(9, 0, 0),
             FechaFinal = DateOnly.FromDateTime(dia ?? DateTime.Today),
@@ -615,7 +681,9 @@
     {
         try
         {
-            var completa = await Servicio.ObtenerAsync(visita.IdVisita) ?? visita;
+            var completa = visita.EsPendiente
+                ? await Servicio.ObtenerPendienteAsync(visita.IdBorrador!.Value) ?? visita
+                : await Servicio.ObtenerAsync(visita.IdVisita) ?? visita;
             await AbrirDialogo(VisitaGuardarModel.Desde(completa), esEdicion: true);
         }
         catch (Exception ex)
@@ -639,7 +707,10 @@
         try
         {
             await Servicio.GuardarAsync(guardar, esEdicion);
-            Snackbar.Add(esEdicion ? "Visita actualizada." : "Visita creada.", Severity.Success);
+            Snackbar.Add(guardar.Pendiente
+                ? (esEdicion ? "Visita pendiente actualizada." : "Visita programada como pendiente.")
+                : (esEdicion ? "Visita actualizada." : "Visita confirmada creada."), Severity.Success);
+            _detalle = null;
             await Cargar();
         }
         catch (Exception ex)
@@ -665,14 +736,14 @@
         }
     }
 
-    private async Task Reversar(VisitaModel visita)
+    private async Task Confirmar(VisitaModel visita)
     {
         // ConfirmarDialogo es el patrón del proyecto: ShowMessageBox no existe en esta versión.
         var dialogo = await Dialogos.ShowAsync<ConfirmarDialogo>(
-            "Reversar visita", new DialogParameters<ConfirmarDialogo>
+            "Confirmar visita", new DialogParameters<ConfirmarDialogo>
             {
-                { d => d.Titulo, $"Reversar la visita {visita.IdVisita}" },
-                { d => d.Mensaje, "Se eliminan la visita, sus técnicos y su plantilla de calendario. Si ya tiene orden de trabajo, la operación será bloqueada." }
+                { d => d.Titulo, $"Confirmar la visita de {visita.Titulo}" },
+                { d => d.Mensaje, "La visita se materializará en las tablas legacy (SINCOERPORKIN). Desde entonces podrá generar su orden de trabajo." }
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
         var resultado = await dialogo.Result;
         if (resultado.Canceled || resultado.Data is not true)
@@ -682,10 +753,54 @@
 
         try
         {
-            var ok = await Servicio.ReversarAsync(visita.IdVisita);
+            var confirmada = await Servicio.ConfirmarPendienteAsync(visita.IdBorrador!.Value);
+            _detalle = confirmada;
+            await Cargar();
+            Snackbar.Add(confirmada is null
+                ? "No se pudo confirmar la visita."
+                : $"Visita confirmada con el número {confirmada.IdVisita}.",
+                confirmada is null ? Severity.Error : Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo confirmar: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task Reversar(VisitaModel visita)
+    {
+        var esPendiente = visita.EsPendiente;
+        // ConfirmarDialogo es el patrón del proyecto: ShowMessageBox no existe en esta versión.
+        var dialogo = await Dialogos.ShowAsync<ConfirmarDialogo>(
+            esPendiente ? "Descartar visita" : "Reversar visita", new DialogParameters<ConfirmarDialogo>
+            {
+                {
+                    d => d.Titulo, esPendiente
+                        ? $"Descartar la visita de {visita.Titulo}"
+                        : $"Reversar la visita {visita.IdVisita}"
+                },
+                {
+                    d => d.Mensaje, esPendiente
+                        ? "Se elimina la visita pendiente. No se escribió nada en las tablas legacy."
+                        : "Se eliminan la visita, sus técnicos y su plantilla de calendario. Si ya tiene orden de trabajo, la operación será bloqueada."
+                }
+            }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+        var resultado = await dialogo.Result;
+        if (resultado.Canceled || resultado.Data is not true)
+        {
+            return;
+        }
+
+        try
+        {
+            var ok = esPendiente
+                ? await Servicio.EliminarPendienteAsync(visita.IdBorrador!.Value)
+                : await Servicio.ReversarAsync(visita.IdVisita);
             _detalle = null;
             await Cargar();
-            Snackbar.Add(ok ? "Visita reversada." : "No se pudo reversar la visita.",
+            Snackbar.Add(ok
+                ? (esPendiente ? "Visita pendiente descartada." : "Visita reversada.")
+                : (esPendiente ? "No se pudo descartar la visita." : "No se pudo reversar la visita."),
                 ok ? Severity.Success : Severity.Error);
         }
         catch (Exception ex)

@@ -80,6 +80,20 @@ public sealed record VisitaGuardar(
 
 public sealed record VisitaTecnicoGuardar(string? CodigoTecnico, string? Iniciales);
 
+/// <summary>Visita pendiente de confirmar para la grilla/calendario.</summary>
+public sealed record VisitaPendienteResumen(
+    VisitaBorrador Borrador,
+    IReadOnlyList<VisitaBorradorTecnico> Tecnicos,
+    string? ClienteNombre,
+    string? DescripTrabajo);
+
+/// <summary>Visita pendiente completa, con sus técnicos y la plantilla que le dio origen.</summary>
+public sealed record VisitaPendienteCompleta(
+    VisitaBorrador Borrador,
+    IReadOnlyList<VisitaBorradorTecnico> Tecnicos,
+    string? ClienteNombre,
+    string? DescripTrabajo);
+
 /// <summary>
 /// Gestión de la agenda propia sobre las tablas legacy existentes (D-22):
 /// <c>ProgramacionVisitaConfirmadas</c>, <c>ProgramacionVisitaDetalleConfirmada</c> y
@@ -407,6 +421,256 @@ public sealed class VisitaService
         }
 
         return await _generador.GenerarDesdeVisitaAsync(idVisita, cancellationToken);
+    }
+
+    // ── Visitas pendientes de confirmar ──────────────────────────────────────────
+    // Viven en tabla propia: mientras están PENDIENTE no existe ninguna fila en las tablas
+    // legacy. Confirmar es el único momento en que se materializan en SINCOERPORKIN.
+
+    /// <summary>Lista solo las visitas pendientes, con los mismos filtros que la agenda.</summary>
+    public async Task<IReadOnlyList<VisitaPendienteResumen>> ListarPendientesAsync(
+        DateOnly? desde = null,
+        DateOnly? hasta = null,
+        string? texto = null,
+        string? cliente = null,
+        long? plantilla = null,
+        CancellationToken cancellationToken = default)
+    {
+        var consulta = _contexto.VisitaBorrador.AsNoTracking()
+            .Include(v => v.Tecnicos)
+            .Where(v => v.Estado == VisitaBorradorEstado.Pendiente)
+            .AsQueryable();
+
+        if (desde is { } d)
+        {
+            consulta = consulta.Where(v => v.FechaInicio >= d);
+        }
+
+        if (hasta is { } h)
+        {
+            consulta = consulta.Where(v => v.FechaInicio <= h);
+        }
+
+        if (!string.IsNullOrWhiteSpace(cliente))
+        {
+            consulta = consulta.Where(v => v.Cliente == cliente.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(texto))
+        {
+            var t = texto.Trim();
+            consulta = consulta.Where(v =>
+                (v.IdCalendario != null && v.IdCalendario.Contains(t)) ||
+                (v.Cliente != null && v.Cliente.Contains(t)) ||
+                (v.Nota != null && v.Nota.Contains(t)));
+        }
+
+        if (plantilla is { } p)
+        {
+            consulta = consulta.Where(v => v.Plantilla == p);
+        }
+
+        var borradores = await consulta
+            .OrderBy(v => v.FechaInicio).ThenBy(v => v.HoraInicio).ThenBy(v => v.Id)
+            .ToListAsync(cancellationToken);
+        if (borradores.Count == 0)
+        {
+            return [];
+        }
+
+        var nombres = await NombresClienteAsync(borradores.Select(v => v.Cliente), cancellationToken);
+        var plantillas = await DescripcionesPlantillaAsync(
+            borradores.Select(v => v.Plantilla), cancellationToken);
+
+        return borradores.Select(v => new VisitaPendienteResumen(
+            v,
+            v.Tecnicos.OrderBy(t => t.Linea).ToList(),
+            nombres.GetValueOrDefault(v.Cliente?.Trim() ?? string.Empty),
+            plantillas.GetValueOrDefault(v.Plantilla))).ToList();
+    }
+
+    /// <summary>Detalle de una visita pendiente, o <c>null</c> si no existe.</summary>
+    public async Task<VisitaPendienteCompleta?> ObtenerPendienteAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var borrador = await _contexto.VisitaBorrador.AsNoTracking()
+            .Include(v => v.Tecnicos)
+            .FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
+        if (borrador is null)
+        {
+            return null;
+        }
+
+        var nombres = await NombresClienteAsync([borrador.Cliente], cancellationToken);
+        var plantillas = await DescripcionesPlantillaAsync([borrador.Plantilla], cancellationToken);
+        return new VisitaPendienteCompleta(
+            borrador,
+            borrador.Tecnicos.OrderBy(t => t.Linea).ToList(),
+            nombres.GetValueOrDefault(borrador.Cliente?.Trim() ?? string.Empty),
+            plantillas.GetValueOrDefault(borrador.Plantilla));
+    }
+
+    /// <summary>Programa una visita: la deja PENDIENTE, sin escribir en las tablas legacy.</summary>
+    public async Task<VisitaPendienteCompleta> CrearPendienteAsync(
+        VisitaGuardar datos,
+        CancellationToken cancellationToken = default)
+    {
+        Validar(datos);
+
+        var borrador = new VisitaBorrador
+        {
+            Id = Guid.NewGuid(),
+            IdCalendario = Limite(datos.IdCalendario, 100),
+            Cliente = Limite(datos.Cliente, 20),
+            Locacion = Limite(datos.Locacion, 5),
+            TipoServicio = Limite(datos.TipoServicio, 4),
+            FechaInicio = datos.FechaInicio,
+            HoraInicio = datos.HoraInicio,
+            FechaFinal = datos.FechaFinal ?? datos.FechaInicio,
+            HoraFinal = datos.HoraFinal ?? datos.HoraInicio,
+            CodigoVehiculo = Limite(datos.CodigoVehiculo, 4),
+            Nota = Limite(datos.Nota, 250),
+            Plantilla = datos.Plantilla!.Value,
+            Estado = VisitaBorradorEstado.Pendiente
+        };
+
+        for (var i = 0; i < datos.Tecnicos.Count; i++)
+        {
+            borrador.Tecnicos.Add(new VisitaBorradorTecnico
+            {
+                VisitaBorradorId = borrador.Id,
+                Linea = i + 1,
+                CodigoTecnico = Limite(datos.Tecnicos[i].CodigoTecnico, 4),
+                Iniciales = Limite(datos.Tecnicos[i].Iniciales, 2)
+            });
+        }
+
+        _contexto.VisitaBorrador.Add(borrador);
+        await _contexto.SaveChangesAsync(cancellationToken);
+        return (await ObtenerPendienteAsync(borrador.Id, cancellationToken))!;
+    }
+
+    /// <summary>Edita una visita pendiente; una ya confirmada se edita en las tablas legacy.</summary>
+    public async Task<VisitaPendienteCompleta?> ActualizarPendienteAsync(
+        Guid id,
+        VisitaGuardar datos,
+        CancellationToken cancellationToken = default)
+    {
+        Validar(datos);
+
+        var borrador = await _contexto.VisitaBorrador
+            .Include(v => v.Tecnicos)
+            .FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
+        if (borrador is null)
+        {
+            return null;
+        }
+
+        if (borrador.Estado != VisitaBorradorEstado.Pendiente)
+        {
+            throw new InvalidOperationException(
+                "La visita ya está confirmada; edítela desde la agenda de visitas confirmadas.");
+        }
+
+        borrador.IdCalendario = Limite(datos.IdCalendario, 100);
+        borrador.Cliente = Limite(datos.Cliente, 20);
+        borrador.Locacion = Limite(datos.Locacion, 5);
+        borrador.TipoServicio = Limite(datos.TipoServicio, 4);
+        borrador.FechaInicio = datos.FechaInicio;
+        borrador.HoraInicio = datos.HoraInicio;
+        borrador.FechaFinal = datos.FechaFinal ?? datos.FechaInicio;
+        borrador.HoraFinal = datos.HoraFinal ?? datos.HoraInicio;
+        borrador.CodigoVehiculo = Limite(datos.CodigoVehiculo, 4);
+        borrador.Nota = Limite(datos.Nota, 250);
+        borrador.Plantilla = datos.Plantilla!.Value;
+
+        var actuales = borrador.Tecnicos.OrderBy(t => t.Linea).ToList();
+        var nuevos = datos.Tecnicos.OrderBy(t => t.CodigoTecnico).ToList();
+        for (var i = 0; i < nuevos.Count; i++)
+        {
+            var destino = actuales.ElementAtOrDefault(i);
+            if (destino is null)
+            {
+                destino = new VisitaBorradorTecnico { VisitaBorradorId = borrador.Id, Linea = i + 1 };
+                _contexto.VisitaBorradorTecnico.Add(destino);
+                borrador.Tecnicos.Add(destino);
+            }
+
+            destino.Linea = i + 1;
+            destino.CodigoTecnico = Limite(nuevos[i].CodigoTecnico, 4);
+            destino.Iniciales = Limite(nuevos[i].Iniciales, 2);
+        }
+
+        _contexto.VisitaBorradorTecnico.RemoveRange(actuales.Skip(nuevos.Count));
+
+        await _contexto.SaveChangesAsync(cancellationToken);
+        return (await ObtenerPendienteAsync(id, cancellationToken))!;
+    }
+
+    /// <summary>Descarta una visita pendiente. No aplica a una ya confirmada (use ReversarAsync).</summary>
+    public async Task EliminarPendienteAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var borrador = await _contexto.VisitaBorrador
+            .Include(v => v.Tecnicos)
+            .FirstOrDefaultAsync(v => v.Id == id, cancellationToken)
+            ?? throw new InvalidOperationException($"No existe la visita pendiente {id}.");
+
+        if (borrador.Estado != VisitaBorradorEstado.Pendiente)
+        {
+            throw new InvalidOperationException(
+                "La visita ya está confirmada; use la reversa desde la agenda de visitas confirmadas.");
+        }
+
+        _contexto.VisitaBorrador.Remove(borrador);
+        await _contexto.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Confirma la visita: materializa sus datos en las tablas legacy invocando la misma lógica que
+    /// el alta confirmada y guarda el <c>ID_VISITA</c> resultante en el borrador. Desde entonces la
+    /// visita se lista como confirmada y puede generar orden de trabajo.
+    /// </summary>
+    public async Task<VisitaCompleta> ConfirmarPendienteAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var borrador = await _contexto.VisitaBorrador
+            .Include(v => v.Tecnicos)
+            .FirstOrDefaultAsync(v => v.Id == id, cancellationToken)
+            ?? throw new InvalidOperationException($"No existe la visita pendiente {id}.");
+
+        if (borrador.Estado != VisitaBorradorEstado.Pendiente)
+        {
+            throw new InvalidOperationException("La visita ya está confirmada.");
+        }
+
+        var datos = new VisitaGuardar(
+            borrador.IdCalendario,
+            borrador.Cliente,
+            borrador.Locacion,
+            borrador.TipoServicio,
+            borrador.FechaInicio,
+            borrador.HoraInicio,
+            borrador.FechaFinal,
+            borrador.HoraFinal,
+            borrador.CodigoVehiculo,
+            borrador.Nota,
+            borrador.Plantilla,
+            borrador.Tecnicos.OrderBy(t => t.Linea)
+                .Select(t => new VisitaTecnicoGuardar(t.CodigoTecnico, t.Iniciales)).ToList());
+
+        var visita = await CrearAsync(datos, cancellationToken);
+
+        borrador.Estado = VisitaBorradorEstado.Confirmada;
+        borrador.IdVisita = visita.Visita.IdVisita;
+        borrador.ConfirmadaUtc = DateTime.UtcNow;
+        borrador.ConfirmadaPor = _usuario.UsuarioId;
+        await _contexto.SaveChangesAsync(cancellationToken);
+
+        return visita;
     }
 
     // ── Internos ──────────────────────────────────────────────────────────────────

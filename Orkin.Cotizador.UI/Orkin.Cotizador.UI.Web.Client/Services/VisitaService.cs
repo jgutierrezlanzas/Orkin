@@ -51,6 +51,52 @@ public sealed class VisitaService
         return respuesta?.Datos ?? [];
     }
 
+    /// <summary>Visitas programadas pero aún no confirmadas (viven en tabla propia).</summary>
+    public async Task<List<VisitaModel>> ListarPendientesAsync(
+        DateOnly? desde = null,
+        DateOnly? hasta = null,
+        string? texto = null,
+        string? cliente = null,
+        long? plantilla = null)
+    {
+        var parametros = new List<string>();
+        if (desde is { } d)
+        {
+            parametros.Add($"desde={d:yyyy-MM-dd}");
+        }
+
+        if (hasta is { } h)
+        {
+            parametros.Add($"hasta={h:yyyy-MM-dd}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(texto))
+        {
+            parametros.Add($"texto={Uri.EscapeDataString(texto.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(cliente))
+        {
+            parametros.Add($"cliente={Uri.EscapeDataString(cliente.Trim())}");
+        }
+
+        if (plantilla is { } p)
+        {
+            parametros.Add($"plantilla={p}");
+        }
+
+        var respuesta = await _http.GetFromJsonAsync<ApiResponse<List<VisitaPendienteModel>>>(
+            "api/visitas/pendientes?" + string.Join('&', parametros));
+        return respuesta?.Datos?.Select(v => v.AVista()).ToList() ?? [];
+    }
+
+    public async Task<VisitaModel?> ObtenerPendienteAsync(Guid id)
+    {
+        var respuesta = await _http.GetFromJsonAsync<ApiResponse<VisitaPendienteModel>>(
+            $"api/visitas/pendientes/{id}");
+        return respuesta?.Datos?.AVista();
+    }
+
     public async Task<VisitaModel?> ObtenerAsync(long idVisita)
     {
         var respuesta = await _http.GetFromJsonAsync<ApiResponse<VisitaDetalleModel>>($"api/visitas/{idVisita}");
@@ -75,10 +121,23 @@ public sealed class VisitaService
             Tecnicos = modelo.Tecnicos.Select(t => new { t.CodigoTecnico, t.Iniciales }).ToList()
         });
 
-        var respuesta = await (esEdicion
-            ? EnviarAsync<VisitaDetalleModel>(_http.PutAsync($"api/visitas/{modelo.IdVisita}", contenido))
-            : EnviarAsync<VisitaDetalleModel>(_http.PostAsync("api/visitas", contenido)));
+        // El alta manual siempre queda PENDIENTE; confirmar es una acción aparte. Las visitas
+        // confirmadas se editan directo en las tablas legacy para no duplicar la visita.
+        Task<HttpResponseMessage> tarea;
+        if (modelo.Pendiente)
+        {
+            tarea = esEdicion
+                ? _http.PutAsync($"api/visitas/pendientes/{modelo.IdBorrador}", contenido)
+                : _http.PostAsync("api/visitas/pendientes", contenido);
+        }
+        else
+        {
+            tarea = esEdicion
+                ? _http.PutAsync($"api/visitas/{modelo.IdVisita}", contenido)
+                : _http.PostAsync("api/visitas", contenido);
+        }
 
+        var respuesta = await EnviarAsync<object>(tarea);
         if (respuesta is null || !respuesta.Exito)
         {
             throw new InvalidOperationException(respuesta?.Mensaje ?? "No se pudo guardar la visita.");
@@ -89,6 +148,21 @@ public sealed class VisitaService
     {
         var respuesta = await _http.DeleteAsync($"api/visitas/{idVisita}");
         return respuesta.IsSuccessStatusCode;
+    }
+
+    /// <summary>Descarta una visita pendiente: no materializa nada en las tablas legacy.</summary>
+    public async Task<bool> EliminarPendienteAsync(Guid id)
+    {
+        var respuesta = await _http.DeleteAsync($"api/visitas/pendientes/{id}");
+        return respuesta.IsSuccessStatusCode;
+    }
+
+    /// <summary>Confirma la visita y devuelve el número de visita legacy asignado.</summary>
+    public async Task<VisitaModel?> ConfirmarPendienteAsync(Guid id)
+    {
+        var respuesta = await EnviarAsync<VisitaDetalleModel>(
+            _http.PostAsync($"api/visitas/pendientes/{id}/confirmar", content: null));
+        return respuesta?.Datos?.AVista();
     }
 
     public async Task<string?> GenerarOrdenAsync(long idVisita)

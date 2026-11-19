@@ -100,6 +100,85 @@ public sealed class VisitasController : ControllerBase
         return ApiResponse<GenerarOrdenResponse>.Ok(new GenerarOrdenResponse(idVisita, numero)).AHttp();
     }
 
+    // ── Visitas pendientes de confirmar ──────────────────────────────────────────
+    // Mientras están PENDIENTE la visita vive solo en tabla propia: no toca las tablas legacy.
+    // Confirmar es el único momento en que se materializa y puede generar orden de trabajo.
+
+    [HttpGet("pendientes")]
+    public async Task<IResult> ListarPendientes(
+        [FromQuery] DateOnly? desde,
+        [FromQuery] DateOnly? hasta,
+        [FromQuery] string? texto,
+        [FromQuery] string? cliente,
+        [FromQuery] long? plantilla,
+        CancellationToken cancellationToken)
+    {
+        var resumen = await _servicio.ListarPendientesAsync(
+            desde, hasta, texto, cliente, plantilla, cancellationToken);
+        return ApiResponse<IReadOnlyList<VisitaPendienteResponse>>.Ok(
+            resumen.Select(APendienteResumen).ToList()).AHttp();
+    }
+
+    [HttpGet("pendientes/{id:guid}")]
+    public async Task<IResult> ObtenerPendiente(Guid id, CancellationToken cancellationToken)
+    {
+        var entidad = await _servicio.ObtenerPendienteAsync(id, cancellationToken);
+
+        if (entidad is null)
+        {
+            return ApiResponse<VisitaPendienteResponse>
+                .Error("VISITA_PENDIENTE_NO_ENCONTRADA", "La visita pendiente no existe.")
+                .AHttp();
+        }
+
+        return ApiResponse<VisitaPendienteResponse>.Ok(APendiente(entidad)).AHttp();
+    }
+
+    [HttpPost("pendientes")]
+    [Authorize("VISITAS.EDITAR")]
+    public async Task<IResult> CrearPendiente(
+        [FromBody] VisitaGuardarRequest request,
+        CancellationToken cancellationToken)
+    {
+        var entidad = await _servicio.CrearPendienteAsync(AGuardar(request), cancellationToken);
+        return ApiResponse<VisitaPendienteResponse>.Ok(APendiente(entidad)).AHttp();
+    }
+
+    [HttpPut("pendientes/{id:guid}")]
+    [Authorize("VISITAS.EDITAR")]
+    public async Task<IResult> ActualizarPendiente(
+        Guid id,
+        [FromBody] VisitaGuardarRequest request,
+        CancellationToken cancellationToken)
+    {
+        var entidad = await _servicio.ActualizarPendienteAsync(id, AGuardar(request), cancellationToken);
+
+        if (entidad is null)
+        {
+            return ApiResponse<VisitaPendienteResponse>
+                .Error("VISITA_PENDIENTE_NO_ENCONTRADA", "La visita pendiente no existe.")
+                .AHttp();
+        }
+
+        return ApiResponse<VisitaPendienteResponse>.Ok(APendiente(entidad)).AHttp();
+    }
+
+    [HttpDelete("pendientes/{id:guid}")]
+    [Authorize("VISITAS.REVERSAR")]
+    public async Task<IResult> EliminarPendiente(Guid id, CancellationToken cancellationToken)
+    {
+        await _servicio.EliminarPendienteAsync(id, cancellationToken);
+        return ApiResponse<object>.SinContenido().AHttpSinCuerpo();
+    }
+
+    [HttpPost("pendientes/{id:guid}/confirmar")]
+    [Authorize("VISITAS.CONFIRMAR")]
+    public async Task<IResult> ConfirmarPendiente(Guid id, CancellationToken cancellationToken)
+    {
+        var entidad = await _servicio.ConfirmarPendienteAsync(id, cancellationToken);
+        return ApiResponse<VisitaResponse>.Ok(AResponse(entidad)).AHttp();
+    }
+
     // ── Mapas ────────────────────────────────────────────────────────────────────
 
     private static VisitaResumenResponse AResumen(VisitaResumen v) => new(
@@ -141,6 +220,48 @@ public sealed class VisitasController : ControllerBase
         v.Tecnicos.OrderBy(t => t.Linea).Select(t => new VisitaTecnicoResponse(
             t.IdVisita, t.Linea, t.CodigoTecnico, t.Iniciales)).ToList(),
         v.Calendarios.Select(c => c.Plantilla).ToList());
+
+    private static VisitaPendienteResponse APendienteResumen(VisitaPendienteResumen v) => new(
+        v.Borrador.Id,
+        v.Borrador.IdCalendario,
+        v.Borrador.Cliente,
+        v.ClienteNombre,
+        v.Borrador.Locacion,
+        v.Borrador.TipoServicio,
+        v.Borrador.FechaInicio,
+        v.Borrador.HoraInicio,
+        v.Borrador.FechaFinal,
+        v.Borrador.HoraFinal,
+        v.Borrador.CodigoVehiculo,
+        v.Tecnicos.Count,
+        v.Borrador.Nota,
+        v.Borrador.Plantilla,
+        v.DescripTrabajo,
+        v.Borrador.Estado,
+        v.Borrador.IdVisita,
+        v.Tecnicos.OrderBy(t => t.Linea).Select(t => new VisitaPendienteTecnicoResponse(
+            t.Linea, t.CodigoTecnico, t.Iniciales)).ToList());
+
+    private static VisitaPendienteResponse APendiente(VisitaPendienteCompleta v) => new(
+        v.Borrador.Id,
+        v.Borrador.IdCalendario,
+        v.Borrador.Cliente,
+        v.ClienteNombre,
+        v.Borrador.Locacion,
+        v.Borrador.TipoServicio,
+        v.Borrador.FechaInicio,
+        v.Borrador.HoraInicio,
+        v.Borrador.FechaFinal,
+        v.Borrador.HoraFinal,
+        v.Borrador.CodigoVehiculo,
+        v.Tecnicos.Count,
+        v.Borrador.Nota,
+        v.Borrador.Plantilla,
+        v.DescripTrabajo,
+        v.Borrador.Estado,
+        v.Borrador.IdVisita,
+        v.Tecnicos.OrderBy(t => t.Linea).Select(t => new VisitaPendienteTecnicoResponse(
+            t.Linea, t.CodigoTecnico, t.Iniciales)).ToList());
 
     private static VisitaGuardar AGuardar(VisitaGuardarRequest r) => new(
         r.IdCalendario,
