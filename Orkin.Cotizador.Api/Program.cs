@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Orkin.Cotizador.Api.Filters;
 using Orkin.Cotizador.Api.Middlewares;
 using Orkin.Cotizador.Api.Seguridad;
 using Orkin.Cotizador.Core.Application.DependencyInjection;
@@ -167,7 +168,7 @@ public static class Program
         RegistrarDocumentacion(construccion);
 
         construccion.Services
-            .AddControllers()
+            .AddControllers(opciones => opciones.Filters.Add<ModelStateValidacionFilter>())
             .AddJsonOptions(opciones =>
             {
                 // Los null se mandan en la respuesta. La tentación de usar WhenWritingNull para
@@ -179,9 +180,10 @@ public static class Program
         construccion.Services.Configure<ApiBehaviorOptions>(opciones =>
         {
             // El filtro automático de ModelState devuelve un ValidationProblemDetails con su
-            // propio formato, que no es el ApiResponse<T> que espera el cliente. Se apaga para que
-            // sea el GlobalExceptionMiddleware el que decida la forma de la respuesta, y para que
-            // haya una sola forma de error en toda la API.
+            // propio formato, que no es el ApiResponse<T> que espera el cliente. Se apaga y se
+            // reemplaza por ModelStateValidacionFilter, que contesta con el mismo sobre que el
+            // GlobalExceptionMiddleware. Sin ese reemplazo, un cuerpo mal enlazado llega nulo a la
+            // acción y acaba en un 500 en vez de un 400 con el campo equivocado.
             opciones.SuppressModelStateInvalidFilter = true;
         });
     }

@@ -54,7 +54,9 @@ public sealed class PlantillaService
             modelo.Vehiculo,
             modelo.DescripcionTrabajo,
             modelo.Notas,
-            modelo.Activo,
+            // El legacy guarda SI/NO, pero el contrato de la API es bool. Mandar el texto tal cual
+            // hacía que el enlazador fallara en silencio y el PUT llegara con el cuerpo nulo.
+            Activo = string.Equals(modelo.Activo, "SI", StringComparison.OrdinalIgnoreCase),
             Detalles = modelo.Detalles.Select(d => new
             {
                 d.CodigoArticulo,
