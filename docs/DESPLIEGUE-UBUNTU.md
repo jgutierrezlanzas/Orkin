@@ -1,20 +1,29 @@
 # Despliegue en Ubuntu · self-hosted runner
 
-Este documento deja claro **qué se instala, dónde viven los archivos y cómo se comprueba** que un despliegue funcionó. La configuración sensible no está aquí ni en el repositorio: vive en dos secrets de GitHub y se escribe en el servidor con permiso 600.
+Este documento deja claro **qué se instala, dónde viven los archivos y cómo se comprueba** que un despliegue funcionó. La configuración sensible no está aquí ni en el repositorio: vive en **cuatro secrets de GitHub** (dos por entorno) y se escribe en el servidor con permiso 600.
 
 ## Qué hace el pipeline
 
 | Workflow | Rama disparadora | Secrets | Directorio en Ubuntu | Proyecto Compose |
 |---|---|---|---|---|
-| `.github/workflows/deploy-staging.yml` | `develop-azapata` | `STAGING_ENV_FILE` | `/var/www/staging/orkin` | `orkin-staging` |
-| `.github/workflows/deploy-production.yml` | `main` | `PROD_ENV_FILE` | `/var/www/prod/orkin` | `orkin-prod` |
+| `.github/workflows/deploy-staging.yml` | `develop-azapata` | `STAGING_API_ENV_FILE`, `STAGING_WEB_ENV_FILE` | `/var/www/staging/orkin` | `orkin-staging` |
+| `.github/workflows/deploy-production.yml` | `main` | `PROD_API_ENV_FILE`, `PROD_WEB_ENV_FILE` | `/var/www/prod/orkin` | `orkin-prod` |
 
 Cada workflow tiene **dos jobs separados y secuenciales**:
 
-1. `backend`: sincroniza código, escribe el `.env`, construye y levanta solo el servicio `api`, comprueba `/health` y `/health/ready`.
-2. `frontend` (`needs: backend`): reutiliza el mismo `.env`, construye y levanta solo el servicio `web`, comprueba `/health`, que se sirve la SPA y que el WASM recibió la `API_URL`.
+1. `backend`: sincroniza código, escribe `.env.api` y `.env.web`, valida que no se mezclen sus variables, construye y levanta solo `api`, comprueba `/health` y `/health/ready`.
+2. `frontend` (`needs: backend`): reutiliza ambos archivos, construye y levanta solo `web`, comprueba `/health`, que se sirve la SPA y que el WASM recibió la `API_URL`.
 
-> **Importante:** no hay paso de migraciones. Las plantillas dejan `Database__AplicarMigracionesAlArrancar=false`. **Nunca** apuntar este despliegue a `SINCOERPORKIN` en `10.40.50.1` para escribir.
+La separación es el punto clave:
+
+| Archivo en el servidor | Lo recibe | Contenido |
+|---|---|---|
+| `.env.api` | Solo el contenedor `api` | Base de datos, JWT, CORS, correo, notificaciones, semilla |
+| `.env.web` | Solo el contenedor `web` | Exposición (Traefik/IP, dominios, `API_URL`, nombres de contenedor) |
+
+Además, `.env.web` es la **fuente de interpolación de Compose**: todos los comandos llevan `--env-file .env.web`. Así la web no recibe credenciales de BD, JWT ni SMTP aunque el compose se ejecute desde el mismo directorio.
+
+> **Importante:** no hay paso de migraciones. Las plantillas dejan `Database__AplicarMigracionesAlArrancar=false` y el compose lo fuerza a `"false"`. **Nunca** apuntar este despliegue a `SINCOERPORKIN` en `10.40.50.1` para escribir.
 
 ## 1. Preparar Ubuntu
 
@@ -56,63 +65,85 @@ docker network create proxy-net
 
 ## 2. Preparar GitHub
 
-1. **Secrets** → *Settings → Secrets and variables → Actions → New repository secret*:
-   - `STAGING_ENV_FILE`: contenido íntegro del ENV_FILE de staging.
-   - `PROD_ENV_FILE`: contenido íntegro del ENV_FILE de producción.
+1. **Secrets** → *Settings → Secrets and variables → Actions → New repository secret*. Crear estos cuatro:
+
+   | Secret | Se escribe en el servidor como | Plantilla de origen |
+   |---|---|---|
+   | `STAGING_API_ENV_FILE` | `/var/www/staging/orkin/.env.api` | `deploy/env/staging.api.env.example` |
+   | `STAGING_WEB_ENV_FILE` | `/var/www/staging/orkin/.env.web` | `deploy/env/staging.web.env.example` |
+   | `PROD_API_ENV_FILE` | `/var/www/prod/orkin/.env.api` | `deploy/env/production.api.env.example` |
+   | `PROD_WEB_ENV_FILE` | `/var/www/prod/orkin/.env.web` | `deploy/env/production.web.env.example` |
+
+   Los secrets anteriores `STAGING_ENV_FILE` y `PROD_ENV_FILE` **ya no se usan**: puedes borrarlos después de crear los nuevos.
+
 2. **Environments** → *Settings → Environments → production* → agregar *required reviewers*. El workflow ya declara `environment: production`; los reviewers se configuran en la UI, no en YAML.
 3. **Runner** → *Settings → Actions → Runners → New self-hosted runner (Linux x64)*. Ejecutar los comandos que muestra GitHub como el usuario con acceso a Docker y a `/var/www/...`. La etiqueta es la estándar `self-hosted`, la que usan ambos workflows.
 4. Opcional: en `deploy-staging.yml` y `deploy-production.yml` se puede quitar `workflow_dispatch` si no se quiere disparo manual.
 
 ## 3. Preparar los ENV_FILE
 
-Hay **una plantilla por entorno**, sin secretos:
+Hay **cuatro plantillas**, sin secretos reales:
 
-- `deploy/env/staging.env.example`
-- `deploy/env/production.env.example`
+- `deploy/env/staging.api.env.example`
+- `deploy/env/staging.web.env.example`
+- `deploy/env/production.api.env.example`
+- `deploy/env/production.web.env.example`
 
 Fuera del repositorio:
 
 ```bash
-cp deploy/env/staging.env.example ~/staging.env
-cp deploy/env/production.env.example ~/production.env
-nano ~/staging.env      # y luego ~/production.env
+cp deploy/env/staging.api.env.example    ~/staging.api.env
+cp deploy/env/staging.web.env.example    ~/staging.web.env
+cp deploy/env/production.api.env.example ~/production.api.env
+cp deploy/env/production.web.env.example ~/production.web.env
+
+nano ~/staging.api.env ~/staging.web.env
+nano ~/production.api.env ~/production.web.env
 ```
 
-Generar la clave de firma (mínimo 32 bytes):
+Generar la clave de firma (mínimo 32 bytes) y usar una distinta en cada entorno:
 
 ```bash
 openssl rand -base64 48
 ```
 
-Pegar cada archivo completo en el secreto correspondiente de GitHub. **El archivo rellenado nunca se commitea**: `.gitignore` excluye `/deploy/env/*.env`, `/deploy/env/*.env.*` y `/deploy/.env`, pero permite las plantillas `*.env.example`. Si algún día sale un secreto en un commit, se rota; borrarlo del commit siguiente no lo quita del historial.
+Pegar cada archivo completo en su secreto correspondiente (tabla del paso 2). **Los archivos rellenados nunca se commitean**: `.gitignore` excluye `/deploy/env/*.env` y `/deploy/env/*.env.*`, pero permite las plantillas `*.env.example`. Si algún día sale un secreto en un commit, se rota; borrarlo del commit siguiente no lo quita del historial.
 
-Los workflows rechazan el despliegue si queda un `RELLENAR_*` en las variables críticas (BD, clave de firma, dominios, `API_URL` y CORS), y validan `PROXY_MODE ∈ {traefik, nginx}`. **No dejar comentarios inline** (`#` detrás de un valor): se leen como parte del valor.
+Los workflows rechazan el despliegue si:
 
-### Variables que más importa revisar
+- Queda un `RELLENAR_*` en una variable crítica.
+- `.env.api` contiene `API_URL`, `PROXY_MODE`, `TRAEFIK_*`, dominios, `ROUTER_PREFIX`, `CERT_RESOLVER`, `HTTP_PORT` o `*_CONTAINER_NAME`.
+- `.env.web` contiene `Database__*`, `Seguridad__*`, `Correo__*`, `Notificaciones__*`, `Cors__*`, `RUN_SEED`, `CREATE_ADMIN_USER` o `ADMIN_*`.
+- `API_URL` y CORS no describen el mismo modelo de origen (ver abajo).
 
-| Variable | Para qué |
-|---|---|
-| `API_URL` | La inyecta el entrypoint en `wwwroot/appsettings.json` del WASM. Es la **raíz del origen** de la API, sin `/api`: los servicios ya piden `api/...`. |
-| `DOMAIN_NAME`, `DOMAIN_API`, `ROUTER_PREFIX` | Reglas de Traefik. |
-| `CERT_RESOLVER` | Nombre del resolver de certificados ya creado en tu Traefik (`cloudflare` por defecto). |
-| `Cors__Origenes__0` | Debe coincidir con el origen desde el que se sirve la web. |
-| `Database__ConnectionString` | Base de la **plataforma**, no la del ERP. |
-| `Seguridad__ClaveFirma` | JWT; distinta por entorno. |
-| `Correo__*` | Enviar correo; dejar `Correo__Habilitado=false` hasta validar SMTP. |
-| `PROXY_MODE` | `traefik` (default) o `nginx`. En modo nginx el pipeline levanta y comprueba el contenedor `proxy` al final. |
-| `TRAEFIK_MODE` | `ip` en staging (sin dominio) o `dominio` en producción. |
-| `TRAEFIK_IP`, `TRAEFIK_RULE_API`, `TRAEFIK_RULE_WEB` | Enrutamiento por IP: una sola IP, API bajo `/api` y `/health`, web en `/`. |
+**No dejar comentarios inline** (`#` detrás de un valor): se leen como parte del valor.
+
+### Qué va en cada archivo
+
+| Variable | Archivo | Para qué |
+|---|---|---|
+| `Database__ConnectionString` | `.env.api` | Base de la **plataforma**, no la del ERP. |
+| `Seguridad__ClaveFirma` | `.env.api` | JWT; distinta por entorno. |
+| `Correo__*`, `Notificaciones__*` | `.env.api` | Correo y job; apagados hasta validar SMTP. |
+| `RUN_SEED`, `CREATE_ADMIN_USER`, `ADMIN_*` | `.env.api` | Semilla y administrador inicial (solo primera instalación). |
+| `Cors__Origenes__0` | `.env.api` | **Origen de la web** que el navegador envía en cada llamada. |
+| `API_URL` | `.env.web` | La inyecta el entrypoint en `wwwroot/appsettings.json` del WASM. Es la **raíz del origen de la API**, sin `/api`: los servicios ya piden `api/...`. |
+| `PROXY_MODE` | `.env.web` | `traefik` (default) o `nginx`. En modo nginx el pipeline levanta y comprueba `proxy` al final. |
+| `TRAEFIK_MODE`, `TRAEFIK_IP`, `TRAEFIK_RULE_API`, `TRAEFIK_RULE_WEB`, prioridades | `.env.web` | Enrutamiento por dominio o por IP. |
+| `DOMAIN_NAME`, `DOMAIN_API`, `ROUTER_PREFIX`, `CERT_RESOLVER`, `HTTP_PORT`, `*_CONTAINER_NAME` | `.env.web` | Exposición e interpolación del compose. |
+
+**CORS no es lo mismo que `API_URL` cuando hay dominios separados.** `Cors__Origenes__0` es el origen desde el que se sirve la web; `API_URL` es el servidor al que llama el WASM. En staging por IP o con nginx, web y API comparten origen y ambos valores coinciden. En producción con dominios distintos: `Cors__Origenes__0=https://DOMINIO_WEB` y `API_URL=https://DOMINIO_API`. El workflow valida esta relación para que dos secrets separados no puedan divergir.
 
 ### Staging por IP (sin dominio)
 
-La plantilla de staging viene en `TRAEFIK_MODE=ip`. Traefik decide por `Host`, así que con una sola IP no puede haber dos routers con el mismo host: la API y la web comparten origen y se distinguen por path.
+La plantilla web de staging viene en `TRAEFIK_MODE=ip`. Traefik decide por `Host`, así que con una sola IP no puede haber dos routers con el mismo host: la API y la web comparten origen y se distinguen por path.
 
-| Regla | Prioridad | Destino |
+| Regla (en `.env.web`) | Prioridad | Destino |
 |---|---|---|
 | ``Host(IP) && (PathPrefix(`/api`) \|\| Path(`/health`) \|\| Path(`/health/ready`))`` | 10 | API |
 | `Host(IP)` | 1 | Web |
 
-Traefik no quita el prefijo, y los controladores ya están en `/api/...`, así que no hace falta reescribir nada. `API_URL` y `Cors__Origenes__0` son la misma raíz HTTPS sin `/api`.
+Traefik no quita el prefijo y los controladores ya están en `/api/...`, así que no hace falta reescribir nada. En este modo, `API_URL` (en `.env.web`) y `Cors__Origenes__0` (en `.env.api`) son la misma raíz HTTPS sin `/api`.
 
 El certificado lo emite el resolver self-signed de Traefik (`CERT_RESOLVER=traefik`). Los probadores verán la advertencia de certificado la primera vez; se acepta una vez y sigue. Verificar desde fuera con `curl -k` (el `-k` es solo por el certificado self-signed):
 
@@ -121,7 +152,7 @@ curl -k https://IP_DEL_SERVIDOR/health/ready
 curl -k https://IP_DEL_SERVIDOR/          # debe devolver el HTML de la SPA
 ```
 
-Cuando tengas el dominio de staging, migrar sin tocar los workflows: comentar `TRAEFIK_IP`/`TRAEFIK_RULE_*`/prioridades, poner `TRAEFIK_MODE=dominio`, llenar `DOMAIN_NAME` y `DOMAIN_API`, cambiar `CERT_RESOLVER` al de tu Traefik y actualizar `API_URL` y CORS. Producción ya viene en modo `dominio` y el workflow rechaza `ip` allí.
+Cuando tengas el dominio de staging, migrar sin tocar los workflows: en `.env.web`, comentar `TRAEFIK_IP`/`TRAEFIK_RULE_*`/prioridades, poner `TRAEFIK_MODE=dominio`, llenar `DOMAIN_NAME` y `DOMAIN_API`, cambiar `CERT_RESOLVER` al de tu Traefik y actualizar `API_URL`. En `.env.api`, cambiar `Cors__Origenes__0` al origen de la web (`https://DOMAIN_NAME`). Producción ya viene en modo `dominio` y el workflow rechaza `ip` allí.
 
 ## 4. Disparar y ver el resultado
 
@@ -132,7 +163,7 @@ git push origin main              # → producción (con reviewers)
 
 En *Actions* se ve `Deploy ORKIN · Staging` / `Deploy ORKIN · Production` con un job `Backend · API` y otro `Frontend · Web`. Si el primero falla, el segundo no corre.
 
-El rsync usa `--delete` pero excluye `/.env` y los compose generados en la raíz, así que el secreto sobrevive a los despliegues posteriores. El `.env` se reescribe en cada corrida desde el secreto de GitHub.
+El rsync usa `--delete` pero excluye `/.env`, `/.env.api`, `/.env.web` y los compose generados en la raíz, así que los secretos sobreviven a despliegues posteriores. Ambos archivos se reescriben en cada corrida desde los secrets de GitHub.
 
 ## 5. Comprobaciones manuales de salud
 
@@ -140,10 +171,10 @@ Staging:
 
 ```bash
 cd /var/www/staging/orkin
-docker compose -p orkin-staging -f docker-compose.yml ps
+docker compose --env-file .env.web -p orkin-staging -f docker-compose.yml ps
 
-API=$(docker compose -p orkin-staging -f docker-compose.yml ps -q api)
-WEB=$(docker compose -p orkin-staging -f docker-compose.yml ps -q web)
+API=$(docker compose --env-file .env.web -p orkin-staging -f docker-compose.yml ps -q api)
+WEB=$(docker compose --env-file .env.web -p orkin-staging -f docker-compose.yml ps -q web)
 
 docker exec "$API" curl -fsS http://127.0.0.1:8080/health        # vivo
 docker exec "$API" curl -fsS http://127.0.0.1:8080/health/ready  # vivo + base
@@ -157,22 +188,32 @@ Si `PROXY_MODE=nginx`, agregar `-f docker-compose.nginx.yml` a los comandos `doc
 Con Traefik, desde afuera. Staging por IP usa `-k` por el certificado self-signed; cuando pases a dominio con certificado real se quita:
 
 ```bash
-curl -k https://IP_DEL_SERVIDOR/health/ready           # staging por IP
-curl -fsS https://stg-api.orkin.example.com/health/ready  # staging por dominio
-curl -fsS https://api.orkin.example.com/health/ready      # producción
+curl -k https://IP_DEL_SERVIDOR/health/ready              # staging por IP
+curl -fsS https://stg-api.orkin.example.com/health/ready # staging por dominio
+curl -fsS https://api.orkin.example.com/health/ready     # producción
+```
+
+Comprobar la separación **sin imprimir valores sensibles**:
+
+```bash
+grep -Eq '^(Database__|Seguridad__|Correo__|Notificaciones__|Cors__|RUN_SEED|CREATE_ADMIN_USER|ADMIN_)=' .env.web \
+  && echo 'ERROR: la web tiene variables de API' || echo 'OK: web sin variables de API'
+grep -Eq '^(API_URL|PROXY_MODE|TRAEFIK_|DOMAIN_|ROUTER_PREFIX|CERT_RESOLVER|HTTP_PORT|.*_CONTAINER_NAME)=' .env.api \
+  && echo 'ERROR: la API tiene variables de exposición' || echo 'OK: API sin exposición'
+stat -c '%a %n' .env.api .env.web   # debe mostrar 600 para ambos
 ```
 
 ## 6. Pasar a nginx más adelante
 
-1. Cambiar `PROXY_MODE=nginx` en el ENV_FILE y actualizar el secreto de GitHub.
-2. Ajustar `API_URL` al mismo origen que la web, **sin `/api`**, si se quiere evitar CORS (el proxy sirve `/api` y `/health` desde la API y el resto desde la web).
-3. Volver a correr el workflow:Detecta el modo y agrega automáticamente `docker-compose.nginx.yml`.
+1. Cambiar `PROXY_MODE=nginx` en `.env.web` y actualizar el secreto web correspondiente (`STAGING_WEB_ENV_FILE` o `PROD_WEB_ENV_FILE`).
+2. Revisar `API_URL` en `.env.web` y `Cors__Origenes__0` en `.env.api`: con nginx, ambos son el mismo origen de la web, **sin `/api`**. Actualizar ambos secrets si hace falta.
+3. Volver a correr el workflow: detecta el modo y agrega automáticamente `docker-compose.nginx.yml`.
 
 `deploy/nginx/default.conf` termina en HTTP. Para HTTPS hay que poner un terminador TLS delante o migrar esa configuración a `listen 443` con certificados. No activar Traefik y nginx sobre el mismo dominio/puerto al mismo tiempo.
 
 ## 7. Correo
 
-El pipeline no envía correos: `Correo__Habilitado=false` y `Notificaciones__HabilitadoJob=false` en ambas plantillas. Cuando se tengan credenciales SMTP válidas, se cambian esas variables en el ENV_FILE y se vuelve a correr el workflow; no hace falta recompilar.
+El pipeline no envía correos: `Correo__Habilitado=false` y `Notificaciones__HabilitadoJob=false` en las plantillas de API. Cuando se tengan credenciales SMTP válidas, se cambian esas variables en `.env.api`, se actualiza el secreto de API correspondiente y se vuelve a correr el workflow; no hace falta recompilar.
 
 El puerto `587` con STARTTLS responde; la autenticación con las credenciales probadas fue rechazada (`535 5.7.8`) y el puerto `25` no abre conexión desde la máquina de desarrollo. No habilitar el envío real hasta confirmar el mecanismo con el proveedor.
 
@@ -180,18 +221,21 @@ El puerto `587` con STARTTLS responde; la autenticación con las credenciales pr
 
 ```bash
 cd /var/www/staging/orkin
-docker compose -p orkin-staging -f docker-compose.yml logs -f api
-docker compose -p orkin-staging -f docker-compose.yml logs -f web
+docker compose --env-file .env.web -p orkin-staging -f docker-compose.yml logs -f api
+docker compose --env-file .env.web -p orkin-staging -f docker-compose.yml logs -f web
 ```
 
 Para volver atrás, revertir el commit en la rama correspondiente y hacer push: el workflow reconstruye y levanta de nuevo. No editar a mano los archivos del directorio de destino: el siguiente deploy los sobrescribe.
 
 ## 9. Checklist de seguridad
 
-- [ ] Los únicos archivos versionados son `*.env.example`, con valores ficticios.
-- [ ] Los secrets `STAGING_ENV_FILE` y `PROD_ENV_FILE` están en GitHub, no en el repo.
-- [ ] `.env` en el servidor tiene permiso `600`.
+- [ ] Los únicos archivos versionados son los cuatro `*.env.example`, con valores ficticios.
+- [ ] Los cuatro secrets están en GitHub, no en el repo; los antiguos `STAGING_ENV_FILE`/`PROD_ENV_FILE` ya no se usan.
+- [ ] `.env.api` y `.env.web` en el servidor tienen permiso `600`.
+- [ ] `.env.web` no contiene `Database__`, `Seguridad__`, `Correo__`, `Notificaciones__`, `Cors__`, `RUN_SEED`, `CREATE_ADMIN_USER` ni `ADMIN_*`.
+- [ ] `.env.api` no contiene `API_URL`, `TRAEFIK_*`, dominios ni nombres de contenedor.
 - [ ] La clave JWT es distinta en staging y producción.
+- [ ] `Cors__Origenes__0` es el origen de la web (en IP/nginx, igual a `API_URL`; con dominios, `https://DOMAIN_NAME`).
 - [ ] El volumen `dp-keys` se respalda: perderlo invalida las credenciales ERP cifradas.
 - [ ] `Correo__Habilitado=false` hasta validar SMTP.
 - [ ] Ningún workflow ejecuta migraciones contra `10.40.50.1`.

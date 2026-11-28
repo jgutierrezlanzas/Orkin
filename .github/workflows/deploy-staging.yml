@@ -29,18 +29,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Sincronizar código y escribir ENV_FILE
+      - name: Sincronizar código y escribir los ENV_FILE
         env:
-          ENV_FILE_CONTENT: ${{ secrets.STAGING_ENV_FILE }}
+          API_ENV_FILE_CONTENT: ${{ secrets.STAGING_API_ENV_FILE }}
+          WEB_ENV_FILE_CONTENT: ${{ secrets.STAGING_WEB_ENV_FILE }}
         run: |
           set -euo pipefail
 
           mkdir -p "$TARGET_DIR"
-          # Las rutas ancladas (/) protegen los archivos generados en la raíz;
-          # el .env nunca se sobreescribe con el rsync de un deploy posterior.
+          # Las rutas ancladas (/) protegen los archivos generados en la raíz.
+          # Cada entorno tiene DOS ENV_FILE: .env.api (solo la API) y .env.web
+          # (exposición + API_URL). Ninguno se sobreescribe con el rsync.
           rsync -a --delete \
             --exclude='/.git' \
             --exclude='/.env' \
+            --exclude='/.env.api' \
+            --exclude='/.env.web' \
             --exclude='/docker-compose.yml' \
             --exclude='/docker-compose.nginx.yml' \
             --exclude='bin' --exclude='obj' \
@@ -49,32 +53,48 @@ jobs:
           cp "$TARGET_DIR/deploy/docker-compose.yml" "$TARGET_DIR/docker-compose.yml"
           cp "$TARGET_DIR/deploy/docker-compose.nginx.yml" "$TARGET_DIR/docker-compose.nginx.yml"
 
-          # El secreto se pasa por variable de ambiente: nunca se interpola
+          # Los secretos se pasan por variables de ambiente: nunca se interpola
           # directamente en el script (evita inyección de shell).
           umask 077
-          printf '%s\n' "$ENV_FILE_CONTENT" > "$TARGET_DIR/.env"
-          chmod 600 "$TARGET_DIR/.env"
+          printf '%s\n' "$API_ENV_FILE_CONTENT" > "$TARGET_DIR/.env.api"
+          printf '%s\n' "$WEB_ENV_FILE_CONTENT" > "$TARGET_DIR/.env.web"
+          chmod 600 "$TARGET_DIR/.env.api" "$TARGET_DIR/.env.web"
 
-          for clave in Database__ConnectionString Seguridad__ClaveFirma API_URL Cors__Origenes__0; do
-            grep -qE "^${clave}=.+" "$TARGET_DIR/.env" || {
-              echo "Falta $clave en el ENV_FILE de staging." >&2
+          # La API no debe ver configuración de exposición ni la web secretos de API.
+          if grep -qE '^(API_URL|PROXY_MODE|TRAEFIK_|DOMAIN_NAME|DOMAIN_API|ROUTER_PREFIX|CERT_RESOLVER|HTTP_PORT|API_CONTAINER_NAME|WEB_CONTAINER_NAME|NGINX_CONTAINER_NAME)=' "$TARGET_DIR/.env.api"; then
+            echo "El ENV_FILE de API de staging contiene variables de exposición/web." >&2
+            exit 1
+          fi
+          if grep -qE '^(Database__|Seguridad__|Correo__|Notificaciones__|Cors__|RUN_SEED|CREATE_ADMIN_USER|ADMIN_)' "$TARGET_DIR/.env.web"; then
+            echo "El ENV_FILE de web de staging contiene variables de la API." >&2
+            exit 1
+          fi
+
+          for clave in Database__ConnectionString Seguridad__ClaveFirma Cors__Origenes__0; do
+            grep -qE "^${clave}=.+" "$TARGET_DIR/.env.api" || {
+              echo "Falta $clave en el ENV_FILE de API de staging." >&2
               exit 1
             }
           done
+          grep -qE '^API_URL=.+' "$TARGET_DIR/.env.web" || {
+            echo "Falta API_URL en el ENV_FILE de web de staging." >&2
+            exit 1
+          }
 
-          modo=$(grep -E '^PROXY_MODE=' "$TARGET_DIR/.env" | cut -d= -f2- | tr -d '\r' || true)
+          modo=$(grep -E '^PROXY_MODE=' "$TARGET_DIR/.env.web" | cut -d= -f2- | tr -d '\r' || true)
           case "${modo:-traefik}" in
             traefik|nginx) ;;
             *) echo "PROXY_MODE debe ser traefik o nginx (valor: ${modo:-vacío})." >&2; exit 1 ;;
           esac
 
+          tmode=$(grep -E '^TRAEFIK_MODE=' "$TARGET_DIR/.env.web" | cut -d= -f2- | tr -d '\r' || true)
+
           # Con Traefik, las reglas se definen por dominio o por IP (mismo origen).
           if [[ "${modo:-traefik}" == "traefik" ]]; then
-            tmode=$(grep -E '^TRAEFIK_MODE=' "$TARGET_DIR/.env" | cut -d= -f2- | tr -d '\r' || true)
             case "${tmode:-dominio}" in
               dominio)
                 for clave in DOMAIN_NAME DOMAIN_API CERT_RESOLVER; do
-                  grep -qE "^${clave}=.+" "$TARGET_DIR/.env" || {
+                  grep -qE "^${clave}=.+" "$TARGET_DIR/.env.web" || {
                     echo "Falta $clave con TRAEFIK_MODE=dominio." >&2
                     exit 1
                   }
@@ -82,7 +102,7 @@ jobs:
                 ;;
               ip)
                 for clave in TRAEFIK_IP TRAEFIK_RULE_API TRAEFIK_RULE_WEB CERT_RESOLVER; do
-                  grep -qE "^${clave}=.+" "$TARGET_DIR/.env" || {
+                  grep -qE "^${clave}=.+" "$TARGET_DIR/.env.web" || {
                     echo "Falta $clave con TRAEFIK_MODE=ip." >&2
                     exit 1
                   }
@@ -92,9 +112,37 @@ jobs:
             esac
           fi
 
-          if grep -qE '^(Database__ConnectionString|Seguridad__ClaveFirma|API_URL|Cors__Origenes__0|DOMAIN_NAME|DOMAIN_API|TRAEFIK_IP|TRAEFIK_RULE_API|TRAEFIK_RULE_WEB)=.*(RELLENAR_|CAMBIAR_ESTA_CLAVE)' "$TARGET_DIR/.env"; then
-            echo "El ENV_FILE de staging todavía tiene valores de plantilla." >&2
+          if grep -qE '^(Database__ConnectionString|Seguridad__ClaveFirma|Cors__Origenes__0)=.*(RELLENAR_|CAMBIAR_ESTA_CLAVE)' "$TARGET_DIR/.env.api"; then
+            echo "El ENV_FILE de API de staging todavía tiene valores de plantilla." >&2
             exit 1
+          fi
+          if grep -qE '^(API_URL|DOMAIN_NAME|DOMAIN_API|TRAEFIK_IP|TRAEFIK_RULE_API|TRAEFIK_RULE_WEB)=.*(RELLENAR_|CAMBIAR_ESTA_CLAVE)' "$TARGET_DIR/.env.web"; then
+            echo "El ENV_FILE de web de staging todavía tiene valores de plantilla." >&2
+            exit 1
+          fi
+
+          # CORS es el ORIGEN DE LA WEB (lo que envía el navegador), no el
+          # destino de las llamadas. Coinciden cuando web y API comparten
+          # origen (IP o nginx); con dominios separados, CORS = web y
+          # API_URL = API. Así dos secrets distintos no pueden divergir.
+          api_url=$(grep -E '^API_URL=' "$TARGET_DIR/.env.web" | cut -d= -f2- | tr -d '\r' || true)
+          cors=$(grep -E '^Cors__Origenes__0=' "$TARGET_DIR/.env.api" | cut -d= -f2- | tr -d '\r' || true)
+          if [[ "${modo:-traefik}" == "nginx" || "${tmode:-dominio}" == "ip" ]]; then
+            [[ "$cors" == "$api_url" ]] || {
+              echo "Cors__Origenes__0 debe igualar API_URL cuando web y API comparten origen." >&2
+              exit 1
+            }
+          else
+            web_origen="https://$(grep -E '^DOMAIN_NAME=' "$TARGET_DIR/.env.web" | cut -d= -f2- | tr -d '\r' || true)"
+            api_origen="https://$(grep -E '^DOMAIN_API=' "$TARGET_DIR/.env.web" | cut -d= -f2- | tr -d '\r' || true)"
+            [[ "$api_url" == "$api_origen" ]] || {
+              echo "API_URL debe ser $api_origen (raíz, sin /api)." >&2
+              exit 1
+            }
+            [[ "$cors" == "$web_origen" ]] || {
+              echo "Cors__Origenes__0 debe ser el origen de la web: $web_origen." >&2
+              exit 1
+            }
           fi
 
       - name: Backend · construir y levantar API
@@ -103,18 +151,19 @@ jobs:
           cd "$TARGET_DIR"
 
           archivos=(-f docker-compose.yml)
-          if grep -qE '^PROXY_MODE=nginx' .env; then
+          if grep -qE '^PROXY_MODE=nginx' .env.web; then
             archivos+=(-f docker-compose.nginx.yml)
           fi
 
-          docker compose -p "$PROJECT_NAME" "${archivos[@]}" up -d --build --no-deps api
+          # .env.web es la fuente de interpolación de Traefik, nombres y API_URL.
+          docker compose --env-file .env.web -p "$PROJECT_NAME" "${archivos[@]}" up -d --build --no-deps api
 
       - name: Backend · comprobación de salud
         run: |
           set -euo pipefail
           cd "$TARGET_DIR"
 
-          contenedor=$(docker compose -p "$PROJECT_NAME" -f docker-compose.yml ps -q api)
+          contenedor=$(docker compose --env-file .env.web -p "$PROJECT_NAME" -f docker-compose.yml ps -q api)
           [[ -n "$contenedor" ]] || { echo "No hay contenedor de API." >&2; exit 1; }
 
           # /health decide si el proceso está vivo; /health/ready decide si
@@ -161,11 +210,15 @@ jobs:
           rsync -a --delete \
             --exclude='/.git' \
             --exclude='/.env' \
+            --exclude='/.env.api' \
+            --exclude='/.env.web' \
             --exclude='/docker-compose.yml' \
             --exclude='/docker-compose.nginx.yml' \
             --exclude='bin' --exclude='obj' \
             ./ "$TARGET_DIR/"
-          [[ -f "$TARGET_DIR/.env" ]] || { echo "No existe el ENV_FILE; se esperaba del job backend." >&2; exit 1; }
+          for archivo in .env.api .env.web; do
+            [[ -f "$TARGET_DIR/$archivo" ]] || { echo "No existe $archivo; se esperaba del job backend." >&2; exit 1; }
+          done
 
       - name: Frontend · construir, levantar y comprobar salud
         run: |
@@ -173,13 +226,13 @@ jobs:
           cd "$TARGET_DIR"
 
           archivos=(-f docker-compose.yml)
-          if grep -qE '^PROXY_MODE=nginx' .env; then
+          if grep -qE '^PROXY_MODE=nginx' .env.web; then
             archivos+=(-f docker-compose.nginx.yml)
           fi
 
-          docker compose -p "$PROJECT_NAME" "${archivos[@]}" up -d --build --no-deps web
+          docker compose --env-file .env.web -p "$PROJECT_NAME" "${archivos[@]}" up -d --build --no-deps web
 
-          contenedor=$(docker compose -p "$PROJECT_NAME" -f docker-compose.yml ps -q web)
+          contenedor=$(docker compose --env-file .env.web -p "$PROJECT_NAME" -f docker-compose.yml ps -q web)
           [[ -n "$contenedor" ]] || { echo "No hay contenedor de Web." >&2; exit 1; }
 
           for intento in $(seq 1 30); do
@@ -196,7 +249,7 @@ jobs:
 
           # Comprobar que se sirve la SPA y que el WASM recibió la API_URL.
           docker exec "$contenedor" curl -fsS http://127.0.0.1:8080/ | grep -q 'ORKIN'
-          api_url=$(grep -E '^API_URL=' .env | cut -d= -f2- | tr -d '\r')
+          api_url=$(grep -E '^API_URL=' .env.web | cut -d= -f2- | tr -d '\r')
           docker exec "$contenedor" grep -Fq "$api_url" /app/wwwroot/appsettings.json
 
           echo "Staging listo: API y Web responden."
@@ -205,12 +258,12 @@ jobs:
         run: |
           set -euo pipefail
           cd "$TARGET_DIR"
-          grep -qE '^PROXY_MODE=nginx' .env || { echo "Modo Traefik: no hay proxy local que levantar."; exit 0; }
+          grep -qE '^PROXY_MODE=nginx' .env.web || { echo "Modo Traefik: no hay proxy local que levantar."; exit 0; }
 
           archivos=(-f docker-compose.yml -f docker-compose.nginx.yml)
-          docker compose -p "$PROJECT_NAME" "${archivos[@]}" up -d --no-deps proxy
+          docker compose --env-file .env.web -p "$PROJECT_NAME" "${archivos[@]}" up -d --no-deps proxy
 
-          proxy=$(docker compose -p "$PROJECT_NAME" "${archivos[@]}" ps -q proxy)
+          proxy=$(docker compose --env-file .env.web -p "$PROJECT_NAME" "${archivos[@]}" ps -q proxy)
           [[ -n "$proxy" ]] || { echo "No hay contenedor de proxy." >&2; exit 1; }
 
           # /health sale de la API a través de nginx: comprueba la cadena completa.
