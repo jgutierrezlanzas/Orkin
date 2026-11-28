@@ -55,23 +55,47 @@ jobs:
           printf '%s\n' "$ENV_FILE_CONTENT" > "$TARGET_DIR/.env"
           chmod 600 "$TARGET_DIR/.env"
 
-          for clave in Database__ConnectionString Seguridad__ClaveFirma API_URL DOMAIN_NAME DOMAIN_API Cors__Origenes__0; do
+          for clave in Database__ConnectionString Seguridad__ClaveFirma API_URL Cors__Origenes__0; do
             grep -qE "^${clave}=.+" "$TARGET_DIR/.env" || {
               echo "Falta $clave en el ENV_FILE de staging." >&2
               exit 1
             }
           done
 
-          if grep -qE '^(Database__ConnectionString|Seguridad__ClaveFirma|API_URL|DOMAIN_NAME|DOMAIN_API|Cors__Origenes__0)=.*(RELLENAR_|CAMBIAR_ESTA_CLAVE)' "$TARGET_DIR/.env"; then
-            echo "El ENV_FILE de staging todavía tiene valores de plantilla." >&2
-            exit 1
-          fi
-
           modo=$(grep -E '^PROXY_MODE=' "$TARGET_DIR/.env" | cut -d= -f2- | tr -d '\r' || true)
           case "${modo:-traefik}" in
             traefik|nginx) ;;
             *) echo "PROXY_MODE debe ser traefik o nginx (valor: ${modo:-vacío})." >&2; exit 1 ;;
           esac
+
+          # Con Traefik, las reglas se definen por dominio o por IP (mismo origen).
+          if [[ "${modo:-traefik}" == "traefik" ]]; then
+            tmode=$(grep -E '^TRAEFIK_MODE=' "$TARGET_DIR/.env" | cut -d= -f2- | tr -d '\r' || true)
+            case "${tmode:-dominio}" in
+              dominio)
+                for clave in DOMAIN_NAME DOMAIN_API CERT_RESOLVER; do
+                  grep -qE "^${clave}=.+" "$TARGET_DIR/.env" || {
+                    echo "Falta $clave con TRAEFIK_MODE=dominio." >&2
+                    exit 1
+                  }
+                done
+                ;;
+              ip)
+                for clave in TRAEFIK_IP TRAEFIK_RULE_API TRAEFIK_RULE_WEB CERT_RESOLVER; do
+                  grep -qE "^${clave}=.+" "$TARGET_DIR/.env" || {
+                    echo "Falta $clave con TRAEFIK_MODE=ip." >&2
+                    exit 1
+                  }
+                done
+                ;;
+              *) echo "TRAEFIK_MODE debe ser dominio o ip (valor: ${tmode})." >&2; exit 1 ;;
+            esac
+          fi
+
+          if grep -qE '^(Database__ConnectionString|Seguridad__ClaveFirma|API_URL|Cors__Origenes__0|DOMAIN_NAME|DOMAIN_API|TRAEFIK_IP|TRAEFIK_RULE_API|TRAEFIK_RULE_WEB)=.*(RELLENAR_|CAMBIAR_ESTA_CLAVE)' "$TARGET_DIR/.env"; then
+            echo "El ENV_FILE de staging todavía tiene valores de plantilla." >&2
+            exit 1
+          fi
 
       - name: Backend · construir y levantar API
         run: |

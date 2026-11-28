@@ -45,7 +45,10 @@ services:
       start_period: 30s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.rule=Host(`${DOMAIN_API:-api.orkin.example.com}`)"
+      # TRAEFIK_MODE=dominio → Host(dominio de la API). TRAEFIK_MODE=ip → una
+      # sola IP, API bajo /api y sondas /health, con prioridad sobre la web.
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.rule=${TRAEFIK_RULE_API:-Host(`${DOMAIN_API:-api.orkin.example.com}`)}"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.priority=${TRAEFIK_API_PRIORITY:-1}"
       - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.entrypoints=websecure"
       - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.tls.certresolver=${CERT_RESOLVER:-cloudflare}"
       - "traefik.http.services.${ROUTER_PREFIX:-orkin}-api.loadbalancer.server.port=8080"
@@ -79,7 +82,8 @@ services:
       start_period: 20s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.rule=Host(`${DOMAIN_NAME:-orkin.example.com}`)"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.rule=${TRAEFIK_RULE_WEB:-Host(`${DOMAIN_NAME:-orkin.example.com}`)}"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.priority=${TRAEFIK_WEB_PRIORITY:-1}"
       - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.entrypoints=websecure"
       - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.tls.certresolver=${CERT_RESOLVER:-cloudflare}"
       - "traefik.http.services.${ROUTER_PREFIX:-orkin}-web.loadbalancer.server.port=8080"

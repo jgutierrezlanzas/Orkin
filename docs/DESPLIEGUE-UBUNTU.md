@@ -100,6 +100,28 @@ Los workflows rechazan el despliegue si queda un `RELLENAR_*` en las variables c
 | `Seguridad__ClaveFirma` | JWT; distinta por entorno. |
 | `Correo__*` | Enviar correo; dejar `Correo__Habilitado=false` hasta validar SMTP. |
 | `PROXY_MODE` | `traefik` (default) o `nginx`. En modo nginx el pipeline levanta y comprueba el contenedor `proxy` al final. |
+| `TRAEFIK_MODE` | `ip` en staging (sin dominio) o `dominio` en producción. |
+| `TRAEFIK_IP`, `TRAEFIK_RULE_API`, `TRAEFIK_RULE_WEB` | Enrutamiento por IP: una sola IP, API bajo `/api` y `/health`, web en `/`. |
+
+### Staging por IP (sin dominio)
+
+La plantilla de staging viene en `TRAEFIK_MODE=ip`. Traefik decide por `Host`, así que con una sola IP no puede haber dos routers con el mismo host: la API y la web comparten origen y se distinguen por path.
+
+| Regla | Prioridad | Destino |
+|---|---|---|
+| ``Host(IP) && (PathPrefix(`/api`) \|\| Path(`/health`) \|\| Path(`/health/ready`))`` | 10 | API |
+| `Host(IP)` | 1 | Web |
+
+Traefik no quita el prefijo, y los controladores ya están en `/api/...`, así que no hace falta reescribir nada. `API_URL` y `Cors__Origenes__0` son la misma raíz HTTPS sin `/api`.
+
+El certificado lo emite el resolver self-signed de Traefik (`CERT_RESOLVER=traefik`). Los probadores verán la advertencia de certificado la primera vez; se acepta una vez y sigue. Verificar desde fuera con `curl -k` (el `-k` es solo por el certificado self-signed):
+
+```bash
+curl -k https://IP_DEL_SERVIDOR/health/ready
+curl -k https://IP_DEL_SERVIDOR/          # debe devolver el HTML de la SPA
+```
+
+Cuando tengas el dominio de staging, migrar sin tocar los workflows: comentar `TRAEFIK_IP`/`TRAEFIK_RULE_*`/prioridades, poner `TRAEFIK_MODE=dominio`, llenar `DOMAIN_NAME` y `DOMAIN_API`, cambiar `CERT_RESOLVER` al de tu Traefik y actualizar `API_URL` y CORS. Producción ya viene en modo `dominio` y el workflow rechaza `ip` allí.
 
 ## 4. Disparar y ver el resultado
 
@@ -132,10 +154,12 @@ Producción: cambiar el directorio por `/var/www/prod/orkin` y el proyecto por `
 
 Si `PROXY_MODE=nginx`, agregar `-f docker-compose.nginx.yml` a los comandos `docker compose` para ver también el servicio `proxy`. Las sondas internas de API y Web son idénticas en ambos modos.
 
-Con Traefik, desde afuera:
+Con Traefik, desde afuera. Staging por IP usa `-k` por el certificado self-signed; cuando pases a dominio con certificado real se quita:
 
 ```bash
-curl -fsS https://stg-api.orkin.example.com/health/ready
+curl -k https://IP_DEL_SERVIDOR/health/ready           # staging por IP
+curl -fsS https://stg-api.orkin.example.com/health/ready  # staging por dominio
+curl -fsS https://api.orkin.example.com/health/ready      # producción
 ```
 
 ## 6. Pasar a nginx más adelante
