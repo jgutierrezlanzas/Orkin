@@ -1,0 +1,94 @@
+# Compose de despliegue (staging y producción). Se copia a la raíz del directorio
+# de destino y se ejecuta con el .env del entorno al lado:
+#
+#   docker compose --env-file .env -p orkin-staging -f docker-compose.yml up -d --build
+#
+# No levanta SQL Server: la plataforma usa la base indicada en
+# Database__ConnectionString del ENV_FILE. Las migraciones NUNCA se aplican
+# automáticamente contra la base del ERP (10.40.50.1 / SINCOERPORKIN).
+#
+# La red proxy-net es externa: crearla una vez con `docker network create proxy-net`.
+# Sirve tanto para Traefik (default) como para el proxy nginx opcional.
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Orkin.Cotizador.Api/Dockerfile
+    container_name: ${API_CONTAINER_NAME:-orkin-api}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+    env_file:
+      - .env
+    environment:
+      TZ: America/Managua
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      ASPNETCORE_URLS: http://+:8080
+      # Red de seguridad: aunque el ENV_FILE diga lo contrario, el pipeline
+      # nunca aplica migraciones contra la base configurada.
+      Database__AplicarMigracionesAlArrancar: "false"
+    volumes:
+      # Sin este volumen se regeneran las claves de Data Protection en cada
+      # rebuild y dejan de descifrarse las credenciales ERP guardadas.
+      - dp-keys:/root/.aspnet/DataProtection-Keys
+    healthcheck:
+      # /health no consulta la base: si la base cae, el contenedor se conserva
+      # para que /health/ready lo saque de rotación sin reiniciarlo en bucle.
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.rule=Host(`${DOMAIN_API:-api.orkin.example.com}`)"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.entrypoints=websecure"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.tls.certresolver=${CERT_RESOLVER:-cloudflare}"
+      - "traefik.http.services.${ROUTER_PREFIX:-orkin}-api.loadbalancer.server.port=8080"
+    networks:
+      - proxy-net
+
+  web:
+    build:
+      context: .
+      dockerfile: Orkin.Cotizador.UI/Orkin.Cotizador.UI.Web/Dockerfile
+    container_name: ${WEB_CONTAINER_NAME:-orkin-web}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+    env_file:
+      - .env
+    environment:
+      TZ: America/Managua
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      ASPNETCORE_URLS: http://+:8080
+      # El entrypoint del contenedor reescribe ApiUrl en appsettings.json del WASM.
+      API_URL: ${API_URL:-http://localhost:5031}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.rule=Host(`${DOMAIN_NAME:-orkin.example.com}`)"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.entrypoints=websecure"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.tls.certresolver=${CERT_RESOLVER:-cloudflare}"
+      - "traefik.http.services.${ROUTER_PREFIX:-orkin}-web.loadbalancer.server.port=8080"
+    networks:
+      - proxy-net
+
+networks:
+  proxy-net:
+    external: true
+
+volumes:
+  dp-keys:

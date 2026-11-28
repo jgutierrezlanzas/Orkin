@@ -21,6 +21,11 @@ RUN dotnet publish "Orkin.Cotizador.Api/Orkin.Cotizador.Api.csproj" \
 
 # ── Etapa de runtime: imagen final, sin SDK ─────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+# curl es únicamente para la sonda de salud del compose. No se usa en la aplicación.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY --from=build /app/publish .
 

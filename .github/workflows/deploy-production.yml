@@ -1,0 +1,198 @@
+name: Deploy ORKIN · Production
+
+# Solo main publica producción. Configurar reviewers obligatorios en
+# Settings → Environments → production antes de habilitarlo en el repositorio.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: orkin-production
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TARGET_DIR: /var/www/prod/orkin
+  PROJECT_NAME: orkin-prod
+
+jobs:
+  backend:
+    name: Backend · API
+    runs-on: self-hosted
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sincronizar código y escribir ENV_FILE
+        env:
+          ENV_FILE_CONTENT: ${{ secrets.PROD_ENV_FILE }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$TARGET_DIR"
+          rsync -a --delete \
+            --exclude='/.git' \
+            --exclude='/.env' \
+            --exclude='/docker-compose.yml' \
+            --exclude='/docker-compose.nginx.yml' \
+            --exclude='bin' --exclude='obj' \
+            ./ "$TARGET_DIR/"
+
+          cp "$TARGET_DIR/deploy/docker-compose.yml" "$TARGET_DIR/docker-compose.yml"
+          cp "$TARGET_DIR/deploy/docker-compose.nginx.yml" "$TARGET_DIR/docker-compose.nginx.yml"
+
+          umask 077
+          printf '%s\n' "$ENV_FILE_CONTENT" > "$TARGET_DIR/.env"
+          chmod 600 "$TARGET_DIR/.env"
+
+          for clave in Database__ConnectionString Seguridad__ClaveFirma API_URL DOMAIN_NAME DOMAIN_API Cors__Origenes__0; do
+            grep -qE "^${clave}=.+" "$TARGET_DIR/.env" || {
+              echo "Falta $clave en el ENV_FILE de producción." >&2
+              exit 1
+            }
+          done
+
+          if grep -qE '^(Database__ConnectionString|Seguridad__ClaveFirma|API_URL|DOMAIN_NAME|DOMAIN_API|Cors__Origenes__0)=.*(RELLENAR_|CAMBIAR_ESTA_CLAVE)' "$TARGET_DIR/.env"; then
+            echo "El ENV_FILE de producción todavía tiene valores de plantilla." >&2
+            exit 1
+          fi
+
+          modo=$(grep -E '^PROXY_MODE=' "$TARGET_DIR/.env" | cut -d= -f2- | tr -d '\r' || true)
+          case "${modo:-traefik}" in
+            traefik|nginx) ;;
+            *) echo "PROXY_MODE debe ser traefik o nginx (valor: ${modo:-vacío})." >&2; exit 1 ;;
+          esac
+
+      - name: Backend · construir y levantar API
+        run: |
+          set -euo pipefail
+          cd "$TARGET_DIR"
+
+          archivos=(-f docker-compose.yml)
+          if grep -qE '^PROXY_MODE=nginx' .env; then
+            archivos+=(-f docker-compose.nginx.yml)
+          fi
+
+          docker compose -p "$PROJECT_NAME" "${archivos[@]}" up -d --build --no-deps api
+
+      - name: Backend · comprobación de salud
+        run: |
+          set -euo pipefail
+          cd "$TARGET_DIR"
+
+          contenedor=$(docker compose -p "$PROJECT_NAME" -f docker-compose.yml ps -q api)
+          [[ -n "$contenedor" ]] || { echo "No hay contenedor de API." >&2; exit 1; }
+
+          for intento in $(seq 1 30); do
+            if docker exec "$contenedor" curl -fsS http://127.0.0.1:8080/health >/dev/null; then
+              break
+            fi
+            if [[ "$intento" -eq 30 ]]; then
+              echo "La API no respondió /health." >&2
+              docker logs --tail 100 "$contenedor" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+          for intento in $(seq 1 15); do
+            if docker exec "$contenedor" curl -fsS http://127.0.0.1:8080/health/ready; then
+              echo
+              exit 0
+            fi
+            if [[ "$intento" -eq 15 ]]; then
+              echo "La API no respondió /health/ready (base inalcanzada)." >&2
+              docker logs --tail 100 "$contenedor" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+  frontend:
+    name: Frontend · Web
+    needs: backend
+    runs-on: self-hosted
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Reutilizar código y ENV_FILE del job de backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$TARGET_DIR"
+          rsync -a --delete \
+            --exclude='/.git' \
+            --exclude='/.env' \
+            --exclude='/docker-compose.yml' \
+            --exclude='/docker-compose.nginx.yml' \
+            --exclude='bin' --exclude='obj' \
+            ./ "$TARGET_DIR/"
+          [[ -f "$TARGET_DIR/.env" ]] || { echo "No existe el ENV_FILE; se esperaba del job backend." >&2; exit 1; }
+
+      - name: Frontend · construir, levantar y comprobar salud
+        run: |
+          set -euo pipefail
+          cd "$TARGET_DIR"
+
+          archivos=(-f docker-compose.yml)
+          if grep -qE '^PROXY_MODE=nginx' .env; then
+            archivos+=(-f docker-compose.nginx.yml)
+          fi
+
+          docker compose -p "$PROJECT_NAME" "${archivos[@]}" up -d --build --no-deps web
+
+          contenedor=$(docker compose -p "$PROJECT_NAME" -f docker-compose.yml ps -q web)
+          [[ -n "$contenedor" ]] || { echo "No hay contenedor de Web." >&2; exit 1; }
+
+          for intento in $(seq 1 30); do
+            if docker exec "$contenedor" curl -fsS http://127.0.0.1:8080/health >/dev/null; then
+              break
+            fi
+            if [[ "$intento" -eq 30 ]]; then
+              echo "La web no respondió /health." >&2
+              docker logs --tail 100 "$contenedor" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+          docker exec "$contenedor" curl -fsS http://127.0.0.1:8080/ | grep -q 'ORKIN'
+          api_url=$(grep -E '^API_URL=' .env | cut -d= -f2- | tr -d '\r')
+          docker exec "$contenedor" grep -Fq "$api_url" /app/wwwroot/appsettings.json
+
+          echo "Producción lista: API y Web responden."
+
+      - name: Proxy · nginx (solo si PROXY_MODE=nginx)
+        run: |
+          set -euo pipefail
+          cd "$TARGET_DIR"
+          grep -qE '^PROXY_MODE=nginx' .env || { echo "Modo Traefik: no hay proxy local que levantar."; exit 0; }
+
+          archivos=(-f docker-compose.yml -f docker-compose.nginx.yml)
+          docker compose -p "$PROJECT_NAME" "${archivos[@]}" up -d --no-deps proxy
+
+          proxy=$(docker compose -p "$PROJECT_NAME" "${archivos[@]}" ps -q proxy)
+          [[ -n "$proxy" ]] || { echo "No hay contenedor de proxy." >&2; exit 1; }
+
+          # /health sale de la API a través de nginx: comprueba la cadena completa.
+          for intento in $(seq 1 15); do
+            if docker exec "$proxy" wget -q -O /dev/null http://127.0.0.1/health; then
+              echo "Proxy nginx listo."
+              exit 0
+            fi
+            if [[ "$intento" -eq 15 ]]; then
+              echo "El proxy nginx no respondió /health." >&2
+              docker logs --tail 100 "$proxy" >&2
+              exit 1
+            fi
+            sleep 2
+          done

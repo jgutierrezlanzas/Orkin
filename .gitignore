@@ -20,6 +20,14 @@
 .env.*
 !/.env.Development.example
 
+# ENV_FILE de despliegue. Las plantillas (*.env.example) sí se versionan;
+# los archivos rellenados se entregan como secrets de GitHub y jamás se
+# escriben dentro del repositorio.
+/deploy/env/*.env
+/deploy/env/*.env.*
+!/deploy/env/*.env.example
+/deploy/.env
+
 # ── El Excel y el Word de origen ─────────────────────────────────────────────
 #  Son la fuente de los datos y el documento de arranque del proyecto, y por eso
 #  valen más que el código: ninguna migración los puede recuperar. Se excluyen
