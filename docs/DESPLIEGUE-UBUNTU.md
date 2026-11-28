@@ -123,6 +123,8 @@ Los workflows rechazan el despliegue si:
 | Variable | Archivo | Para qué |
 |---|---|---|
 | `Database__ConnectionString` | `.env.api` | Base de la **plataforma**, no la del ERP. |
+| `Database__AplicarMigracionesAlArrancar` | `.env.api` | `false` siempre en despliegue (el compose también lo fuerza). Las migraciones se aplican como paso explícito fuera del pipeline. |
+| `Database__EnableSensitiveDataLogging` | `.env.api` | `false` siempre fuera de desarrollo; con `true`, EF Core escribe valores de parámetros en logs/excepciones. |
 | `Seguridad__ClaveFirma` | `.env.api` | JWT; distinta por entorno. |
 | `Correo__*`, `Notificaciones__*` | `.env.api` | Correo y job; apagados hasta validar SMTP. |
 | `RUN_SEED`, `CREATE_ADMIN_USER`, `ADMIN_*` | `.env.api` | Semilla y administrador inicial (solo primera instalación). |
@@ -133,6 +135,15 @@ Los workflows rechazan el despliegue si:
 | `DOMAIN_NAME`, `DOMAIN_API`, `ROUTER_PREFIX`, `CERT_RESOLVER`, `HTTP_PORT`, `*_CONTAINER_NAME` | `.env.web` | Exposición e interpolación del compose. |
 
 **CORS no es lo mismo que `API_URL` cuando hay dominios separados.** `Cors__Origenes__0` es el origen desde el que se sirve la web; `API_URL` es el servidor al que llama el WASM. En staging por IP o con nginx, web y API comparten origen y ambos valores coinciden. En producción con dominios distintos: `Cors__Origenes__0=https://DOMINIO_WEB` y `API_URL=https://DOMINIO_API`. El workflow valida esta relación para que dos secrets separados no puedan divergir.
+
+### Primera arrancada de una base de plataforma vacía
+
+1. **No** cambies `Database__AplicarMigracionesAlArrancar` ni `Database__EnableSensitiveDataLogging`: siguen en `false`. El esquema debe existir antes de desplegar; las migraciones se aplican fuera del pipeline (local/Docker, `dotnet ef database update`).
+2. En `.env.api`, pon `RUN_SEED=true` y `CREATE_ADMIN_USER=true`, y rellena `ADMIN_EMAIL`/`ADMIN_PASSWORD` (mínimo 10 caracteres, con mayúscula y dígito). Actualiza el secreto de API correspondiente.
+3. Corre el workflow una vez. La siembra carga catálogos y parámetros; el administrador se crea solo si `seg.Usuario` está vacía y el rol indicado por el parámetro existe.
+4. Verifica que puedes entrar. Luego vuelve a `RUN_SEED=false` y `CREATE_ADMIN_USER=false` en el secreto y corre el workflow otra vez. Con `CREATE_ADMIN_USER=false`, `ADMIN_*` ya no se usa.
+
+`RUN_SEED` es idempotente por `Codigo`, pero dejarlo en `true` de forma permanente no aporta nada y puede volver a insertar catálogos que falten. `CREATE_ADMIN_USER` ya se saltea solo si hay usuarios, pero también conviene dejarlo en `false`.
 
 ### Staging por IP (sin dominio)
 
