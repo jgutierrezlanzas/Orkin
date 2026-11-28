@@ -145,11 +145,27 @@ La plantilla web de staging viene en `TRAEFIK_MODE=ip`. Traefik decide por `Host
 
 Traefik no quita el prefijo y los controladores ya están en `/api/...`, así que no hace falta reescribir nada. En este modo, `API_URL` (en `.env.web`) y `Cors__Origenes__0` (en `.env.api`) son la misma raíz HTTPS sin `/api`.
 
+### ¿Hay que poner puertos en el CORS?
+
+No por tener dos contenedores. El `8080` de cada contenedor es **interno** y el navegador nunca lo ve: CORS se compara con el origen que el navegador usa para abrir la página. Con Traefik en el puerto HTTPS estándar, ese origen es `https://IP` y no lleva puerto.
+
+| Exposición real | `API_URL` (en `.env.web`) | `Cors__Origenes__0` (en `.env.api`) |
+|---|---|---|
+| Traefik `websecure` en 443 | `https://IP` | `https://IP` |
+| Traefik `websecure` en `8443` | `https://IP:8443` | `https://IP:8443` |
+| nginx en `HTTP_PORT=80` | `http://IP` | `http://IP` |
+| nginx en `HTTP_PORT=8080` | `http://IP:8080` | `http://IP:8080` |
+
+Regla práctica: **el puerto va en los dos archivos o en ninguno**, y siempre es el puerto externo por el que entra el navegador. Si Traefik publica `websecure` en `8443`, deja las reglas como ``Host(`IP`)`` (Traefik ignora el puerto en `Host`) y cambia `API_URL` y CORS a `https://IP:8443`. El workflow ya valida que ambos valores coincidan en modo IP/nginx.
+
 El certificado lo emite el resolver self-signed de Traefik (`CERT_RESOLVER=traefik`). Los probadores verán la advertencia de certificado la primera vez; se acepta una vez y sigue. Verificar desde fuera con `curl -k` (el `-k` es solo por el certificado self-signed):
 
 ```bash
 curl -k https://IP_DEL_SERVIDOR/health/ready
 curl -k https://IP_DEL_SERVIDOR/          # debe devolver el HTML de la SPA
+
+# Si publicaste websecure en otro puerto, el puerto va en la URL:
+curl -k https://IP_DEL_SERVIDOR:8443/health/ready
 ```
 
 Cuando tengas el dominio de staging, migrar sin tocar los workflows: en `.env.web`, comentar `TRAEFIK_IP`/`TRAEFIK_RULE_*`/prioridades, poner `TRAEFIK_MODE=dominio`, llenar `DOMAIN_NAME` y `DOMAIN_API`, cambiar `CERT_RESOLVER` al de tu Traefik y actualizar `API_URL`. En `.env.api`, cambiar `Cors__Origenes__0` al origen de la web (`https://DOMAIN_NAME`). Producción ya viene en modo `dominio` y el workflow rechaza `ip` allí.
