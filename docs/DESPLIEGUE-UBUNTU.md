@@ -6,8 +6,10 @@ Este documento deja claro **qué se instala, dónde viven los archivos y cómo s
 
 | Workflow | Rama disparadora | Secrets | Directorio en Ubuntu | Proyecto Compose |
 |---|---|---|---|---|
-| `.github/workflows/deploy-staging.yml` | `develop-azapata` | `STAGING_API_ENV_FILE`, `STAGING_WEB_ENV_FILE` | `/var/www/staging/orkin` | `orkin-staging` |
-| `.github/workflows/deploy-production.yml` | `main` | `PROD_API_ENV_FILE`, `PROD_WEB_ENV_FILE` | `/var/www/prod/orkin` | `orkin-prod` |
+| `.github/workflows/deploy-staging.yml` | merge del PR `develop-azapata → staging` (base `staging`) | `STAGING_API_ENV_FILE`, `STAGING_WEB_ENV_FILE` | `/var/www/staging/orkin` | `orkin-staging` |
+| `.github/workflows/deploy-production.yml` | `main` (merge del PR) | `PROD_API_ENV_FILE`, `PROD_WEB_ENV_FILE` | `/var/www/prod/orkin` | `orkin-prod` |
+
+`develop-azapata` es la rama de trabajo: **un push a ella no despliega**. Proteger `staging` y `main` en *Settings → Branches* para que solo se pueda escribir mediante PR.
 
 Cada workflow tiene **dos jobs separados y secuenciales**:
 
@@ -184,10 +186,23 @@ Cuando tengas el dominio de staging, migrar sin tocar los workflows: en `.env.we
 
 ## 4. Disparar y ver el resultado
 
+**Staging se despliega al mergear el PR**, no con un push directo:
+
 ```bash
-git push origin develop-azapata   # → staging
-git push origin main              # → producción (con reviewers)
+git push origin develop-azapata        # solo actualiza la rama de trabajo; NO despliega
+# GitHub → Pull requests → New pull request
+#   base: staging   ← comparar: develop-azapata
+#   Merge pull request  → ese merge dispara Deploy ORKIN · Staging
 ```
+
+Si la rama `staging` aún no existe, créala una vez desde `develop-azapata` y súbela:
+
+```bash
+git branch staging
+git push -u origin staging
+```
+
+Producción es igual: PR a `main` con reviewers y protección de rama; al mergear corre `Deploy ORKIN · Production`. Para forzar un despliegue sin PR, usa *Actions → Deploy ORKIN · Staging → Run workflow* (`workflow_dispatch`).
 
 En *Actions* se ve `Deploy ORKIN · Staging` / `Deploy ORKIN · Production` con un job `Backend · API` y otro `Frontend · Web`. Si el primero falla, el segundo no corre.
 

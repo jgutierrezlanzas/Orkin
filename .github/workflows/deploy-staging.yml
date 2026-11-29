@@ -1,10 +1,13 @@
 name: Deploy ORKIN · Staging
 
-# Rama en la que trabajamos: develop-azapata publica staging. main publica producción.
+# develop-azapata es la rama de trabajo: un push a ella NO despliega.
+# Staging se publica solo al MERGEAR un PR con base staging. main publica producción.
 on:
-  push:
+  pull_request:
     branches:
-      - develop-azapata
+      - staging
+    types:
+      - closed
   workflow_dispatch:
 
 concurrency:
@@ -22,12 +25,18 @@ env:
 jobs:
   backend:
     name: Backend · API
+    # El evento closed también dispara cuando cierran la PR sin mergear.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: self-hosted
     environment: staging
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # En el evento closed el ref por defecto es el merge de la PR; fijar
+          # staging asegura que se despliega exactamente lo que quedó mergeado.
+          ref: staging
 
       - name: Sincronizar código y escribir los ENV_FILE
         env:
@@ -216,12 +225,17 @@ jobs:
   frontend:
     name: Frontend · Web
     needs: backend
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: self-hosted
     environment: staging
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # En el evento closed el ref por defecto es el merge de la PR; fijar
+          # staging asegura que se despliega exactamente lo que quedó mergeado.
+          ref: staging
 
       - name: Reutilizar código y ENV_FILE del job de backend
         run: |

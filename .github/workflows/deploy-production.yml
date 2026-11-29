@@ -1,7 +1,8 @@
 name: Deploy ORKIN · Production
 
-# Solo main publica producción. Configurar reviewers obligatorios en
-# Settings → Environments → production antes de habilitarlo en el repositorio.
+# Solo main publica producción: se despliega al mergear el PR a main (push en main).
+# Proteger main para que no se pueda escribir salvo por PR, y configurar reviewers
+# obligatorios en Settings → Environments → production antes de habilitarlo.
 on:
   push:
     branches:
