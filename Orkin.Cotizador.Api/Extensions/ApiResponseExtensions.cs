@@ -76,6 +76,10 @@ public static class ApiResponseExtensions
             // ── 404 · No existe, y no es culpa de quien lo buscó ────────────────────────────────
 
             "NO_ENCONTRADO" => StatusCodes.Status404NotFound,
+            // Un tipo de cambio que todavía no se cargó no es un fallo del servidor: es un
+            // dato que falta en la base de plataforma, y quien llama puede esperar a que
+            // lo carguen o mostrarlo como "sin tipo de cambio".
+            "TIPO_CAMBIO_NO_ENCONTRADO" => StatusCodes.Status404NotFound,
 
             // ── 409 · El estado del registro no permite lo que se pidió ───────────────────────────
 

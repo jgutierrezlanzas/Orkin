@@ -47,14 +47,19 @@ public sealed class TiposCambioController : ControllerBase
     }
 
     [HttpGet("vigente")]
-    public async Task<IResult> Vigente(DateOnly fecha, CancellationToken cancellationToken)
+    public async Task<IResult> Vigente(
+        [FromQuery] DateOnly? fecha,
+        CancellationToken cancellationToken)
     {
-        var entidad = await _servicio.ObtenerVigenteAsync(fecha, cancellationToken);
+        // La interfaz siempre manda la fecha, pero si alguien llama sin ella no tiene sentido
+        // buscar el 0001-01-01: lo que quiere saber es el tipo de cambio de hoy.
+        var fechaConsulta = fecha ?? DateOnly.FromDateTime(DateTime.Today);
+        var entidad = await _servicio.ObtenerVigenteAsync(fechaConsulta, cancellationToken);
 
         if (entidad is null)
         {
             return ApiResponse<TipoCambioResponse>
-                .Error("TIPO_CAMBIO_NO_ENCONTRADO", $"No hay tipo de cambio vigente para {fecha:yyyy-MM-dd}.")
+                .Error("TIPO_CAMBIO_NO_ENCONTRADO", $"No hay tipo de cambio vigente para {fechaConsulta:yyyy-MM-dd}.")
                 .AHttp();
         }
 

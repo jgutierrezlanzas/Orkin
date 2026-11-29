@@ -142,6 +142,7 @@ Los workflows rechazan el despliegue si:
 2. En `.env.api`, pon `RUN_SEED=true` y `CREATE_ADMIN_USER=true`, y rellena `ADMIN_EMAIL`/`ADMIN_PASSWORD` (mínimo 10 caracteres, con mayúscula y dígito). Actualiza el secreto de API correspondiente.
 3. Corre el workflow una vez. La siembra carga catálogos y parámetros; el administrador se crea solo si `seg.Usuario` está vacía y el rol indicado por el parámetro existe.
 4. Verifica que puedes entrar. Luego vuelve a `RUN_SEED=false` y `CREATE_ADMIN_USER=false` en el secreto y corre el workflow otra vez. Con `CREATE_ADMIN_USER=false`, `ADMIN_*` ya no se usa.
+5. Carga al menos un tipo de cambio desde la pantalla *Tipos de cambio*. La siembra no trae valores de dólar: mientras no haya uno, la pantalla de cotizar muestra «sin tipo de cambio» y `GET /api/catalogos/tipos-cambio/vigente?fecha=...` responde `404 TIPO_CAMBIO_NO_ENCONTRADO` (no un 500).
 
 `RUN_SEED` es idempotente por `Codigo`, pero dejarlo en `true` de forma permanente no aporta nada y puede volver a insertar catálogos que falten. `CREATE_ADMIN_USER` ya se saltea solo si hay usuarios, pero también conviene dejarlo en `false`.
 

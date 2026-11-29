@@ -29,8 +29,9 @@ docs/
 build/
 TestResults/
 
-# Proyectos que no necesita la imagen de la API
-Orkin.Cotizador.UI/
+# Proyectos que no necesita la imagen de la API.
+# OJO: Orkin.Cotizador.UI/ NO se excluye: el Dockerfile de la web vive ahí y
+# necesita sus .csproj para compilar. Los bin/obj ya se excluyen más arriba.
 Orkin.Cotizador.Tests/
 Orkin.Cotizador.ApiClient/
 
