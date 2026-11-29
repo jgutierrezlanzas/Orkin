@@ -1,0 +1,24 @@
+# Proxy compartido de ORKIN: levantarlo UNA vez por servidor, no por entorno.
+# ORKIN publica 80 y 443 aquí; los contenedores api/web solo escuchan 8080 por
+# dentro y se unen a proxy-net. No usar con PROXY_MODE=nginx sobre el mismo puerto.
+#
+#   cd /var/www/staging/orkin/deploy/traefik && docker compose up -d
+services:
+  traefik:
+    image: traefik:v3.2
+    container_name: orkin-traefik
+    restart: unless-stopped
+    command:
+      - "--configFile=/etc/traefik/traefik.yml"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+    networks:
+      - proxy-net
+
+networks:
+  proxy-net:
+    external: true

@@ -1,0 +1,30 @@
+# Configuración ESTÁTICA de Traefik para el proxy compartido de ORKIN.
+# No contiene secretos. Se monta como /etc/traefik/traefik.yml.
+# Cambios aquí requieren reiniciar Traefik; los routers se descubren solos.
+api:
+  dashboard: false
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    address: ":443"
+    http:
+      # TLS en el entrypoint: si un router no declara su propio tls, Traefik
+      # sirve aquí su certificado self-signed (modo IP, sin ACME).
+      tls: {}
+
+providers:
+  docker:
+    endpoint: "unix:///var/run/docker.sock"
+    exposedByDefault: false
+    network: proxy-net
+
+log:
+  level: INFO

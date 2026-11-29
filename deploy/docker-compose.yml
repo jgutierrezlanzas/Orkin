@@ -58,7 +58,11 @@ services:
       - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.rule=${TRAEFIK_RULE_API:-Host(`${DOMAIN_API:-api.orkin.example.com}`)}"
       - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.priority=${TRAEFIK_API_PRIORITY:-1}"
       - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.entrypoints=websecure"
-      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.tls.certresolver=${CERT_RESOLVER:-cloudflare}"
+      # tls=true activa HTTPS. Si CERT_RESOLVER está vacío (staging por IP), Traefik
+      # sirve su certificado self-signed; si tiene nombre, usa ese resolver ACME.
+      # El guion sin dos puntos conserva el valor vacío del ENV_FILE.
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.tls=true"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-api.tls.certresolver=${CERT_RESOLVER-}"
       - "traefik.http.services.${ROUTER_PREFIX:-orkin}-api.loadbalancer.server.port=8080"
     networks:
       - proxy-net
@@ -93,7 +97,8 @@ services:
       - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.rule=${TRAEFIK_RULE_WEB:-Host(`${DOMAIN_NAME:-orkin.example.com}`)}"
       - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.priority=${TRAEFIK_WEB_PRIORITY:-1}"
       - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.entrypoints=websecure"
-      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.tls.certresolver=${CERT_RESOLVER:-cloudflare}"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.tls=true"
+      - "traefik.http.routers.${ROUTER_PREFIX:-orkin}-web.tls.certresolver=${CERT_RESOLVER-}"
       - "traefik.http.services.${ROUTER_PREFIX:-orkin}-web.loadbalancer.server.port=8080"
     networks:
       - proxy-net

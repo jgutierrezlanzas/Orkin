@@ -130,12 +130,18 @@ jobs:
                 done
                 ;;
               ip)
-                for clave in TRAEFIK_IP TRAEFIK_RULE_API TRAEFIK_RULE_WEB CERT_RESOLVER; do
+                for clave in TRAEFIK_IP TRAEFIK_RULE_API TRAEFIK_RULE_WEB; do
                   grep -qE "^${clave}=.+" "$TARGET_DIR/.env.web" || {
                     echo "Falta $clave con TRAEFIK_MODE=ip." >&2
                     exit 1
                   }
                 done
+                # Con IP no hay ACME: CERT_RESOLVER se deja VACÍO y Traefik sirve
+                # su certificado self-signed. La clave debe existir, el valor no.
+                grep -qE '^CERT_RESOLVER=' "$TARGET_DIR/.env.web" || {
+                  echo "Falta CERT_RESOLVER en .env.web (en modo ip puede estar vacío)." >&2
+                  exit 1
+                }
                 ;;
               *) echo "TRAEFIK_MODE debe ser dominio o ip (valor: ${tmode})." >&2; exit 1 ;;
             esac

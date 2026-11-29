@@ -65,6 +65,22 @@ docker network create proxy-net
 
 `proxy-net` es externa en el compose. Se usa tanto con Traefik como con el proxy nginx; no hay que crearla por entorno.
 
+### 1.1. Levantar el proxy (una sola vez)
+
+Los contenedores de ORKIN **no publican puertos**: solo escuchan `8080` por dentro y dependen de un proxy en `proxy-net`. Si no hay proxy, `https://IP` da *connection refused* aunque los contenedores estén `healthy`.
+
+Con `PROXY_MODE=traefik` (la configuración de staging por IP), levantar Traefik antes o después del primer deploy, desde el directorio que ya sincronizó el workflow:
+
+```bash
+cd /var/www/staging/orkin/deploy/traefik
+docker compose up -d
+docker ps --format '{{.Names}} | {{.Ports}}' | grep orkin-traefik
+```
+
+Debe publicar `0.0.0.0:80->80/tcp` y `0.0.0.0:443->443/tcp` y estar en `proxy-net`. Los archivos `deploy/traefik/docker-compose.yml` y `deploy/traefik/traefik.yml` llegan al servidor con el rsync del workflow. La configuración estática publica `web` (80) y `websecure` (443), redirige HTTP→HTTPS y solo descubre contenedores con `traefik.enable=true`.
+
+Si ya hay otro Traefik en el servidor, **no levantes un segundo**: agrega esa red al contenedor existente y comprueba que tenga los entrypoints `web`/`websecure`.
+
 ## 2. Preparar GitHub
 
 1. **Secrets** → *Settings → Secrets and variables → Actions → New repository secret*. Crear estos cuatro:
@@ -172,7 +188,7 @@ No por tener dos contenedores. El `8080` de cada contenedor es **interno** y el 
 
 Regla práctica: **el puerto va en los dos archivos o en ninguno**, y siempre es el puerto externo por el que entra el navegador. Si Traefik publica `websecure` en `8443`, deja las reglas como ``Host(`IP`)`` (Traefik ignora el puerto en `Host`) y cambia `API_URL` y CORS a `https://IP:8443`. El workflow ya valida que ambos valores coincidan en modo IP/nginx.
 
-El certificado lo emite el resolver self-signed de Traefik (`CERT_RESOLVER=traefik`). Los probadores verán la advertencia de certificado la primera vez; se acepta una vez y sigue. Verificar desde fuera con `curl -k` (el `-k` es solo por el certificado self-signed):
+En modo IP, **`CERT_RESOLVER` se deja vacío**: ACME no emite certificados para una IP y Traefik sirve su certificado self-signed. Poner `CERT_RESOLVER=traefik` es un error: `traefik` no es un resolver definido y la ruta queda fuera de servicio. Los probadores verán la advertencia de certificado la primera vez; se acepta una vez y sigue. Verificar desde fuera con `curl -k` (el `-k` es solo por el certificado self-signed):
 
 ```bash
 curl -k https://IP_DEL_SERVIDOR/health/ready
