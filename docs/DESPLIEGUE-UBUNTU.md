@@ -23,7 +23,7 @@ La separación es el punto clave:
 
 Además, `.env.web` es la **fuente de interpolación de Compose**: todos los comandos llevan `--env-file .env.web`. Así la web no recibe credenciales de BD, JWT ni SMTP aunque el compose se ejecute desde el mismo directorio.
 
-> **Importante:** no hay paso de migraciones. Las plantillas dejan `Database__AplicarMigracionesAlArrancar=false` y el compose lo fuerza a `"false"`. **Nunca** apuntar este despliegue a `SINCOERPORKIN` en `10.40.50.1` para escribir.
+> **Importante:** no hay comando de migraciones que ejecutar a mano. La API aplica **solo las pendientes** al arrancar cuando `Database__AplicarMigracionesAlArrancar=true` en `.env.api` (valor que el workflow exige y las plantillas traen en `true`). Las ya aplicadas no se tocan, así que es seguro dejarlo en `true` en cada despliegue. Cada entorno usa su **propio nombre** de BD de plataforma, el que escribas en `Database__ConnectionString` (por ejemplo `ORKIN_STAGING` y `ORKIN_PROD`): el código no asume ninguno. La guarda compara el nombre **exacto** `SINCOERPORKIN`, así que nombres como `SINCOERPORKIN_STAGING` no se confunden con la BD del ERP. **Nunca** apuntar a la BD del ERP `SINCOERPORKIN`: el workflow lo rechaza y la API tiene una segunda guarda en runtime.
 
 ## 1. Preparar Ubuntu
 
@@ -122,8 +122,8 @@ Los workflows rechazan el despliegue si:
 
 | Variable | Archivo | Para qué |
 |---|---|---|
-| `Database__ConnectionString` | `.env.api` | Base de la **plataforma**, no la del ERP. |
-| `Database__AplicarMigracionesAlArrancar` | `.env.api` | `false` siempre en despliegue (el compose también lo fuerza). Las migraciones se aplican como paso explícito fuera del pipeline. |
+| `Database__ConnectionString` | `.env.api` | Base de la **plataforma**, no la del ERP. El nombre lo elige cada entorno; no hay nombre fijo en el código. |
+| `Database__AplicarMigracionesAlArrancar` | `.env.api` | `true`: la API aplica las pendientes al arrancar (`MigrateAsync`, idempotente). El workflow exige el valor y rechaza solo el nombre exacto `SINCOERPORKIN`. |
 | `Database__EnableSensitiveDataLogging` | `.env.api` | `false` siempre fuera de desarrollo; con `true`, EF Core escribe valores de parámetros en logs/excepciones. |
 | `Seguridad__ClaveFirma` | `.env.api` | JWT; distinta por entorno. |
 | `Correo__*`, `Notificaciones__*` | `.env.api` | Correo y job; apagados hasta validar SMTP. |
@@ -138,8 +138,8 @@ Los workflows rechazan el despliegue si:
 
 ### Primera arrancada de una base de plataforma vacía
 
-1. **No** cambies `Database__AplicarMigracionesAlArrancar` ni `Database__EnableSensitiveDataLogging`: siguen en `false`. El esquema debe existir antes de desplegar; las migraciones se aplican fuera del pipeline (local/Docker, `dotnet ef database update`).
-2. En `.env.api`, pon `RUN_SEED=true` y `CREATE_ADMIN_USER=true`, y rellena `ADMIN_EMAIL`/`ADMIN_PASSWORD` (mínimo 10 caracteres, con mayúscula y dígito). Actualiza el secreto de API correspondiente.
+1. Deja `Database__AplicarMigracionesAlArrancar=true` (las plantillas ya lo traen) y `Database__EnableSensitiveDataLogging=false`. No hay que ejecutar `dotnet ef`: la API aplica las pendientes al arrancar y no vuelve a tocar las ya aplicadas. Escribe en `Database__ConnectionString` el nombre de la BD de plataforma de ese entorno, nunca `SINCOERPORKIN`.
+2. En `.env.api`, pon `RUN_SEED=true` y `CREATE_ADMIN_USER=true`, y rellena `ADMIN_EMAIL`/`ADMIN_PASSWORD` (mínimo 10 caracteres, con mayúscula y dígito). `RUN_SEED` es necesario en esta arrancada porque la migración `ConsecutivoPlantilla` vacía `dbo.TipoConsecutivoCatalogo` y la semilla es la que repone sus filas. Actualiza el secreto de API correspondiente.
 3. Corre el workflow una vez. La siembra carga catálogos y parámetros; el administrador se crea solo si `seg.Usuario` está vacía y el rol indicado por el parámetro existe.
 4. Verifica que puedes entrar. Luego vuelve a `RUN_SEED=false` y `CREATE_ADMIN_USER=false` en el secreto y corre el workflow otra vez. Con `CREATE_ADMIN_USER=false`, `ADMIN_*` ya no se usa.
 5. Carga al menos un tipo de cambio desde la pantalla *Tipos de cambio*. La siembra no trae valores de dólar: mientras no haya ninguno, la pantalla de cotizar muestra «sin tipo de cambio» y `GET /api/catalogos/tipos-cambio/vigente?fecha=...` responde `404 TIPO_CAMBIO_NO_ENCONTRADO` (no un 500). Si hay valores pero ninguno corresponde a la fecha elegida, se usa el último registrado y la pantalla avisa con su fecha; si ese último es posterior a la fecha de la cotización, también lo avisa.

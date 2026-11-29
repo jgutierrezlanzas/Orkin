@@ -70,12 +70,32 @@ jobs:
             exit 1
           fi
 
-          for clave in Database__ConnectionString Seguridad__ClaveFirma Cors__Origenes__0; do
+          for clave in Database__ConnectionString Seguridad__ClaveFirma Cors__Origenes__0 Database__AplicarMigracionesAlArrancar; do
             grep -qE "^${clave}=.+" "$TARGET_DIR/.env.api" || {
               echo "Falta $clave en el ENV_FILE de API de staging." >&2
               exit 1
             }
           done
+
+          # La API aplica las pendientes al arrancar; el valor debe ser explícito
+          # para que un secret incomplete no caiga en el default de la app.
+          aplicar=$(grep -E '^Database__AplicarMigracionesAlArrancar=' "$TARGET_DIR/.env.api" | cut -d= -f2- | tr -d '\r' || true)
+          case "${aplicar}" in
+            true|false) ;;
+            *) echo "Database__AplicarMigracionesAlArrancar debe ser true o false (valor: ${aplicar:-vacío})." >&2; exit 1 ;;
+          esac
+
+          # Guarda de la BD del ERP: compara el NOMBRE EXACTO. Cada entorno nombra su
+          # BD de plataforma distinto; un prefijo SINCOERPORKIN no es la BD del ERP.
+          cadena=$(grep -E '^Database__ConnectionString=' "$TARGET_DIR/.env.api" | cut -d= -f2- | tr -d '\r' || true)
+          bd=$(printf '%s' "$cadena" | tr ';' '\n' \
+                | grep -iE '^[[:space:]]*(Database|Initial Catalog)[[:space:]]*=' | head -n1 \
+                | cut -d= -f2- | tr -d '"[] \r' || true)
+          if [[ "${bd,,}" == "sincoerporkin" ]]; then
+            echo "Database__ConnectionString apunta a la BD del ERP (SINCOERPORKIN). Use el nombre de la BD de plataforma de este entorno." >&2
+            exit 1
+          fi
+
           grep -qE '^API_URL=.+' "$TARGET_DIR/.env.web" || {
             echo "Falta API_URL en el ENV_FILE de web de staging." >&2
             exit 1

@@ -1,3 +1,5 @@
+using Microsoft.Data.SqlClient;
+
 namespace Orkin.Cotizador.Core.Infrastructure.Options;
 
 /// <summary>
@@ -28,13 +30,35 @@ public sealed class DatabaseOptions
 
     /// <summary>
     /// Aplicar las migraciones pendientes al arrancar.
-    /// <para><c>true</c> en desarrollo, para no tener que acordarse de correr
-    /// <c>dotnet ef database update</c>. <c>false</c> en Staging y Producción, donde la migración
-    /// la aplica el pipeline como paso explícito y separado: si el arranque las aplicara, un
-    /// despliegue con un error de migración dejaría la aplicación caída sin poder ni diagnosticar
-    /// ni revertir.</para>
+    /// <para>En Staging y Producción se deja en <c>true</c> en el ENV_FILE de la API: la API aplica
+    /// solo lo que falta con <c>MigrateAsync</c> (idempotente) y el pipeline no ejecuta
+    /// <c>dotnet ef</c>. Con <c>false</c>, el arranque falla si hay pendientes en lugar de dejar la
+    /// aplicación levantada contra un esquema viejo.</para>
     /// </summary>
     public bool AplicarMigracionesAlArrancar { get; set; } = true;
+
+    /// <summary>
+    /// Red de seguridad: detecta la base del ERP por su <b>nombre exacto</b> para que ni un arranque
+    /// manual (fuera del pipeline, que ya la rechaza) pueda aplicar migraciones ahí. Cada entorno
+    /// nombra su BD de plataforma como quiera; un nombre que solo contenga «SINCOERPORKIN» no es la
+    /// BD del ERP.
+    /// </summary>
+    public bool ApuntaAlErp
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(ConnectionString))
+            {
+                return false;
+            }
+
+            var constructor = new SqlConnectionStringBuilder(ConnectionString);
+            return string.Equals(
+                constructor.InitialCatalog,
+                "SINCOERPORKIN",
+                StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     /// <summary>
     /// Exponer los datos sensibles en los mensajes de error. <c>false</c> siempre fuera de

@@ -170,6 +170,15 @@ public sealed class DbInitializer : IHostedService
             return;
         }
 
+        if (_baseDeDatos.ApuntaAlErp)
+        {
+            // El workflow ya lo rechaza antes de desplegar. Esta guarda cubre el arranque manual:
+            // la BD del ERP es de solo lectura desde la plataforma y nunca se migra.
+            throw new InvalidOperationException(
+                "La cadena de conexión apunta a la BD del ERP (SINCOERPORKIN / 10.40.50.1). " +
+                "Las migraciones solo se aplican a la BD de la plataforma.");
+        }
+
         if (!_baseDeDatos.AplicarMigracionesAlArrancar)
         {
             // Falla en vez de avisar. Un despliegue que sale adelante sin aplicar la migración deja
@@ -177,9 +186,10 @@ public sealed class DbInitializer : IHostedService
             // consulta toca una columna que no existe en la base.
             throw new InvalidOperationException(
                 $"Hay {pendientes.Length} migración(es) pendiente(s) y " +
-                $"{nameof(DatabaseOptions.AplicarMigracionesAlArrancar)} está en false, que es lo " +
-                $"correcto fuera de desarrollo. Aplíquelas como paso explícito del despliegue: " +
-                $"dotnet ef database update. Pendientes: {string.Join(", ", pendientes)}");
+                $"{nameof(DatabaseOptions.AplicarMigracionesAlArrancar)} está en false. " +
+                "Póngalo en true en el ENV_FILE de API de este entorno y vuelva a correr el " +
+                "despliegue: la API aplicará solo las pendientes. " +
+                $"Pendientes: {string.Join(", ", pendientes)}");
         }
 
         _logger.LogInformation("Aplicando {Cantidad} migración(es)…", pendientes.Length);
