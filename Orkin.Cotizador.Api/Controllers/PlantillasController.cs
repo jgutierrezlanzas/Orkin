@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Orkin.Cotizador.Api.DTOs;
 using Orkin.Cotizador.Api.Extensions;
+using Orkin.Cotizador.Core.Application.Notificaciones;
 using Orkin.Cotizador.Core.Application.Plantillas;
 using Orkin.Cotizador.Core.Domain.Comun;
 using Orkin.Cotizador.Core.Domain.Entidades;
@@ -20,10 +21,14 @@ namespace Orkin.Cotizador.Api.Controllers;
 public sealed class PlantillasController : ControllerBase
 {
     private readonly PlantillaService _servicio;
+    private readonly IAprobacionNotificacionService _aprobaciones;
 
-    public PlantillasController(PlantillaService servicio)
+    public PlantillasController(
+        PlantillaService servicio,
+        IAprobacionNotificacionService aprobaciones)
     {
         _servicio = servicio;
+        _aprobaciones = aprobaciones;
     }
 
     [HttpGet]
@@ -118,6 +123,33 @@ public sealed class PlantillasController : ControllerBase
     {
         await _servicio.DarDeBajaAsync(plantilla, cancellationToken);
         return ApiResponse<object>.SinContenido().AHttpSinCuerpo();
+    }
+
+    /// <summary>
+    /// Pide aprobación por correo y por panel a todos los usuarios con <c>PLANTILLAS.APROBAR</c>
+    /// vigente. La aprobación en sí se ejecuta desde la notificación, no acá.
+    /// </summary>
+    [HttpPost("{plantilla:long}/solicitar-aprobacion")]
+    [Authorize(Program.PoliticaSolicitarPlantilla)]
+    public async Task<IResult> SolicitarAprobacion(long plantilla, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resultado = await _aprobaciones.SolicitarPlantillaAsync(plantilla, cancellationToken);
+            return ApiResponse<SolicitudAprobacionResultado>.Ok(
+                resultado,
+                resultado.Enviados == 0
+                    ? resultado.Mensaje ?? "No se enviaron solicitudes."
+                    : $"{resultado.Enviados} aprobador(es) notificado(s).").AHttp();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return ApiResponse<object>.Error("NO_ENCONTRADO", ex.Message).AHttp();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ApiResponse<object>.Error("DATO_INVALIDO", ex.Message).AHttp();
+        }
     }
 
     /// <summary>Aprueba y bloquea. Aprobar una plantilla desbloqueada vuelve a enllavarla.</summary>

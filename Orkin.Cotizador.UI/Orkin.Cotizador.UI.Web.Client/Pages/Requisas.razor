@@ -1,6 +1,7 @@
 @page "/requisas"
 @attribute [Authorize("REQUISAS.VER")]
 @layout MainLayout
+@using Orkin.Cotizador.UI.Shared.Comun
 @inject RequisaService ServicioRequisas
 @inject ReportesService ServicioReportes
 @inject OrdenService ServicioOrdenes
@@ -8,6 +9,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject NavigationManager Navigation
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6">
     <div class="d-flex justify-space-between align-center mb-4">
@@ -142,6 +144,13 @@
                                            OnClick="@(() => Editar(context))" aria-label="Editar" />
                         </MudTooltip>
                     }
+                    @if (_puedeEditar && context.Bloqueada)
+                    {
+                        <MudTooltip Text="Pedir autorización por correo y panel para desbloquear">
+                            <MudIconButton Icon="@Icons.Material.Filled.Send" Size="Size.Small" Color="Color.Info"
+                                           OnClick="@(() => SolicitarAutorizacion(context))" aria-label="Solicitar autorización" />
+                        </MudTooltip>
+                    }
                     @if (_puedeDesbloquear && context.Bloqueada)
                     {
                         <MudTooltip Text="Autorizar el desbloqueo de la requisa aprobada (token de 6 dígitos)">
@@ -191,6 +200,7 @@
     private DateOnly? _desde;
     private DateOnly? _hasta;
     private bool _cargando;
+    private string? _registroABrir;
     private bool _puedeEditar;
     private bool _puedeAnular;
     private bool _puedeImprimir;
@@ -218,6 +228,37 @@
 
         _clientes = (await Catalogos.ListarOpcionesErpAsync()).Clientes;
         await Cargar();
+
+        var registro = ConsultaUrl.Valor(Navigation.Uri, "registro");
+        if (!string.IsNullOrWhiteSpace(registro))
+        {
+            _registroABrir = registro;
+        }
+    }
+
+    /// <summary>El enlace del correo abre directamente la requisa que se quiere autorizar.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _registroABrir is null)
+        {
+            return;
+        }
+
+        var numero = _registroABrir;
+        _registroABrir = null;
+
+        try
+        {
+            var completa = await ServicioRequisas.ObtenerAsync(numero!);
+            if (completa is not null)
+            {
+                await AbrirDialogo(completa);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo abrir la requisa {numero}: {ex.Message}", Severity.Error);
+        }
     }
 
     private async Task Cargar()
@@ -362,6 +403,48 @@
         catch (Exception ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    /// <summary>No autoriza: encola el aviso para quienes tienen REQUISAS.DESBLOQUEAR vigente.</summary>
+    private async Task SolicitarAutorizacion(RequisaModel requisa)
+    {
+        var dialogo = await DialogService.ShowAsync<ConfirmarDialogo>(
+            "Solicitar autorización",
+            new DialogParameters<ConfirmarDialogo>
+            {
+                { d => d.Titulo, $"Requisa {requisa.RequisaNumero}" },
+                {
+                    d => d.Mensaje,
+                    "Se enviará un correo y una notificación a los aprobadores con permiso vigente. " +
+                    "La requisa sigue bloqueada hasta que uno de ellos autorice el desbloqueo; " +
+                    "el token se entregará por correo y en su panel."
+                }
+            }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+
+        var resultado = await dialogo.Result;
+        if (resultado.Canceled || resultado.Data is not true)
+        {
+            return;
+        }
+
+        try
+        {
+            var respuesta = await ServicioRequisas.SolicitarAutorizacionAsync(requisa.RequisaNumero);
+            if (respuesta?.Exito == true && respuesta.Datos?.Enviados > 0)
+            {
+                Snackbar.Add(
+                    $"{respuesta.Datos.Enviados} aprobador(es) notificado(s) por correo y panel.",
+                    Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(respuesta?.Mensaje ?? "No se pudo enviar la solicitud.", Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo solicitar la autorización: {ex.Message}", Severity.Error);
         }
     }
 

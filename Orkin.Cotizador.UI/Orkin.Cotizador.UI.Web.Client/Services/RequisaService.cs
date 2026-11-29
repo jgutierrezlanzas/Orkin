@@ -118,6 +118,14 @@ public sealed class RequisaService
             ?? throw new InvalidOperationException("La API no devolvió la requisa guardada.");
     }
 
+    /// <summary>Pide autorización por correo y panel; no emite el token todavía.</summary>
+    public async Task<ApiResponse<SolicitudAprobacionResultadoVista>?> SolicitarAutorizacionAsync(string numero)
+    {
+        var respuesta = await _http.PostAsync(
+            $"api/requisas/{Uri.EscapeDataString(numero)}/solicitar-autorizacion", content: null);
+        return await respuesta.Content.ReadFromJsonAsync<ApiResponse<SolicitudAprobacionResultadoVista>>();
+    }
+
     /// <summary>Bloque C: emite el token de un solo uso (requiere REQUISAS.DESBLOQUEAR).</summary>
     public async Task<ApiResponse<AutorizarDesbloqueoRequisaModel>?> AutorizarDesbloqueoAsync(string numero)
     {

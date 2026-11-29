@@ -278,6 +278,19 @@ El pipeline no envía correos: `Correo__Habilitado=false` y `Notificaciones__Hab
 
 El puerto `587` con STARTTLS responde; la autenticación con las credenciales probadas fue rechazada (`535 5.7.8`) y el puerto `25` no abre conexión desde la máquina de desarrollo. No habilitar el envío real hasta confirmar el mecanismo con el proveedor.
 
+Para confirmar las credenciales actuales sin tocar la API, correr `scripts/probar-correo.sh` en el servidor y, si `swaks` está instalado, exportar `ORKIN_DESTINO=una@correo.com`. El script lee la clave de `.env.api` y no la imprime. Un `235`/`2.0.0 OK` habilita el envío; un `535` significa que hay que hablar con el proveedor, no cambiar código.
+
+La campana y `/notificaciones` muestran **solo los avisos cuyo `Destinatario` es el correo del usuario autenticado**. Por eso `Notificaciones__CorreoInterno` debe ser una dirección de usuario de ORKIN si se quiere ver también en el panel el aviso de requisas erradas. Los botones `Recoger avisos` y `Procesar cola` siguen siendo acciones globales y solo aparecen con `NOTIFICACIONES.CONFIGURAR`.
+
+### Aprobación remota
+
+- En `Plantillas`, quien tiene `PLANTILLAS.EDITAR` o `PLANTILLAS.COPIAR` ve **Solicitar aprobación**. El servidor resuelve a los usuarios activos con `PLANTILLAS.APROBAR` vigente (directo o por rol activo) y les encola un `SOLICITUD_APROBACION`; no hay correos fijos en el `.env.api`.
+- En `Requisas`, quien tiene `REQUISAS.EDITAR` ve **Solicitar autorización** para las requisas bloqueadas; los destinatarios se resuelven con `REQUISAS.DESBLOQUEAR` vigente.
+- El correo lleva `/notificaciones?abrir=<id>`. Con sesión abierta en el móvil abre la solicitud directo; sin sesión, `RedirectToLogin` conserva el `returnUrl` y, luego del login, vuelve al aviso. No hay auto-login por magic link.
+- El botón del panel ejecuta la misma acción que el correo: `PLANTILLAS.APROBAR` → aprobar y bloquear; `REQUISAS.DESBLOQUEAR` → autorizar el desbloqueo y emitir el token. El token se envía al solicitante por correo **y** queda visible en su bandeja, con botón de copiar.
+- Las solicitudes de aprobación aparecen en el panel aunque el correo todavía esté `PENDIENTE` o haya fallado: el panel no depende del SMTP. La fila se marca como respondida al ejecutar la acción, lo que impide un doble clic desde dos dispositivos.
+- Los enlaces se derivan de `Cors__Origenes__0`; **no** existe `Notificaciones__UrlWeb` en los secrets. Si el origen cambia, hay que actualizar CORS y `.env.web` juntos.
+
 ## 8. Rollback y logs
 
 ```bash

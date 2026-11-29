@@ -60,6 +60,22 @@ public sealed class NotificacionService
     public async Task ReenviarAsync(Guid id) =>
         await LeerAsync<object>(await _http.PostAsync($"{Base}/{id}/reenviar", null));
 
+    /// <summary>Ejecuta la aprobación que viene en la notificación (PLANTILLAS.APROBAR).</summary>
+    public async Task<ResultadoAprobacionPlantillaVista> AprobarPlantillaAsync(Guid id)
+    {
+        var respuesta = await LeerAsync<ResultadoAprobacionPlantillaVista>(
+            await _http.PostAsync($"{Base}/{id}/aprobar-plantilla", null));
+        return respuesta.Datos ?? new ResultadoAprobacionPlantillaVista();
+    }
+
+    /// <summary>Autoriza la requisa y devuelve el token de un solo uso (REQUISAS.DESBLOQUEAR).</summary>
+    public async Task<ResultadoAutorizacionRequisaVista> AutorizarRequisaAsync(Guid id)
+    {
+        var respuesta = await LeerAsync<ResultadoAutorizacionRequisaVista>(
+            await _http.PostAsync($"{Base}/{id}/autorizar-requisa", null));
+        return respuesta.Datos ?? new ResultadoAutorizacionRequisaVista();
+    }
+
     private static async Task<ApiResponse<T>> LeerAsync<T>(HttpResponseMessage respuesta)
     {
         var cuerpo = await respuesta.Content.ReadFromJsonAsync<ApiResponse<T>>();

@@ -1,5 +1,6 @@
 @page "/login"
 @layout LoginLayout
+@using Orkin.Cotizador.UI.Shared.Comun
 @inject AuthService AuthService
 @inject CustomAuthStateProvider AuthState
 @inject NavigationManager Navigation
@@ -152,7 +153,17 @@
                 await AuthService.GuardarCredencialRecordadaAsync(_modelo.Credencial, _modelo.Recordar);
 
                 await AuthState.MarkUserAsAuthenticated(respuesta.Datos.Token, _modelo.Recordar);
-                Navigation.NavigateTo("/");
+
+                // El enlace del correo llega a /login?returnUrl=/notificaciones?abrir=... cuando no
+                // hay sesión en el móvil. Solo se aceptan rutas locales: un returnUrl absoluto
+                // convertiría el login en un redireccionamiento abierto.
+                var returnUrl = ConsultaUrl.Valor(Navigation.Uri, "returnUrl");
+                var destino = !string.IsNullOrWhiteSpace(returnUrl) &&
+                              returnUrl.StartsWith('/') &&
+                              !returnUrl.StartsWith("//")
+                    ? returnUrl
+                    : "/";
+                Navigation.NavigateTo(destino);
             }
             else
             {

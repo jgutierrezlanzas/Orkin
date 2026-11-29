@@ -46,6 +46,13 @@ public static class Program
     private const string PoliticaCors = "OrigenesDeclarados";
 
     /// <summary>
+    /// Política compuesta: quien crea o copia una plantilla puede pedir su aprobación, aunque no
+    /// tenga el permiso de aprobarla. Empieza con <c>ROL:</c> porque el proveedor de políticas
+    /// interpreta cualquier otro nombre como un código de <c>seg.Permiso</c>.
+    /// </summary>
+    public const string PoliticaSolicitarPlantilla = "ROL:SOLICITAR_PLANTILLA";
+
+    /// <summary>
     /// Los eventos de <c>JwtBearer</c>: acá, y solo acá, se consulta la lista de revocados.
     /// <para><b>Por qué hace falta en cada petición:</b> cerrar sesión no cambia la firma del token.
     /// El token sigue siendo criptográficamente válido hasta que vence, y la validación por firma no
@@ -276,6 +283,18 @@ public static class Program
             .Bind(configuration.GetSection(NotificacionesOpciones.Seccion))
             .ValidateOnStart();
 
+        // Los enlaces de los correos deben apuntar al mismo origen que el navegador acepta en CORS.
+        // Derivarlo de acá evita una quinta variable de entorno y el error clásico de dejar el
+        // .env.api con un dominio de prueba mientras staging ya sirve por otra IP.
+        var origenWeb = configuration.GetSection("Cors:Origenes").Get<string[]>()?.FirstOrDefault();
+        construccion.Services.PostConfigure<NotificacionesOpciones>(opciones =>
+        {
+            if (string.IsNullOrWhiteSpace(opciones.UrlWeb) && !string.IsNullOrWhiteSpace(origenWeb))
+            {
+                opciones.UrlWeb = origenWeb!.Trim().TrimEnd('/');
+            }
+        });
+
         // ── JWT ─────────────────────────────────────────────────────────────────────
         // Los tres esquemas por defecto se fijan al JWT, y no solo el de autenticación. AddIdentity
         // los deja en sus propios esquemas de cookie, así que sin esto el de desafío terminaba en
@@ -317,7 +336,13 @@ public static class Program
         // ProveedorPoliticaPermisos.
         construccion.Services.AddSingleton<IAuthorizationPolicyProvider, ProveedorPoliticaPermisos>();
         construccion.Services.AddSingleton<IAuthorizationHandler, ManejadorPermisoRequerido>();
-        construccion.Services.AddAuthorization();
+        construccion.Services.AddAuthorization(opciones =>
+            opciones.AddPolicy(PoliticaSolicitarPlantilla, politica =>
+                politica
+                    .RequireAuthenticatedUser()
+                    .RequireAssertion(ctx =>
+                        ctx.User.HasClaim("orkin:permiso", "PLANTILLAS.EDITAR") ||
+                        ctx.User.HasClaim("orkin:permiso", "PLANTILLAS.COPIAR"))));
 
         // ── Sesión ──────────────────────────────────────────────────────────────────
         construccion.Services.AddMemoryCache();

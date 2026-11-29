@@ -27,4 +27,29 @@ public sealed class NotificacionConfiguracionVista
     public int BackoffBaseSegundos { get; set; }
     public bool ValidarDefinicionesSp { get; set; }
     public string CorreoInterno { get; set; } = string.Empty;
+    public string UrlWeb { get; set; } = string.Empty;
+}
+
+/// <summary>Quiénes fueron notificados al pedir una aprobación.</summary>
+public sealed class SolicitudAprobacionResultadoVista
+{
+    public int Enviados { get; set; }
+    public List<string> Destinatarios { get; set; } = [];
+    public string? Mensaje { get; set; }
+}
+
+/// <summary>Resultado de aprobar una plantilla desde el panel.</summary>
+public sealed class ResultadoAprobacionPlantillaVista
+{
+    public long Plantilla { get; set; }
+    public bool Aprobada { get; set; }
+    public DateTime? AprobadaUtc { get; set; }
+}
+
+/// <summary>Token de un solo uso entregado al autorizar una requisa desde el panel.</summary>
+public sealed class ResultadoAutorizacionRequisaVista
+{
+    public string Numero { get; set; } = string.Empty;
+    public string Token { get; set; } = string.Empty;
+    public DateTime ExpiraUtc { get; set; }
 }

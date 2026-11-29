@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Orkin.Cotizador.Api.DTOs;
 using Orkin.Cotizador.Api.Extensions;
+using Orkin.Cotizador.Core.Application.Notificaciones;
 using Orkin.Cotizador.Core.Application.Ordenes;
 using Orkin.Cotizador.Core.Application.Requisas;
 using Orkin.Cotizador.Core.Domain.Comun;
@@ -22,10 +23,14 @@ namespace Orkin.Cotizador.Api.Controllers;
 public sealed class RequisasController : ControllerBase
 {
     private readonly RequisaService _servicio;
+    private readonly IAprobacionNotificacionService _aprobaciones;
 
-    public RequisasController(RequisaService servicio)
+    public RequisasController(
+        RequisaService servicio,
+        IAprobacionNotificacionService aprobaciones)
     {
         _servicio = servicio;
+        _aprobaciones = aprobaciones;
     }
 
     [HttpGet]
@@ -92,6 +97,23 @@ public sealed class RequisasController : ControllerBase
         {
             await _servicio.AnularAsync(numero, cancellationToken);
             return ApiResponse<object>.SinContenido().AHttpSinCuerpo();
+        });
+
+    /// <summary>
+    /// Pide autorización de desbloqueo a los usuarios con <c>REQUISAS.DESBLOQUEAR</c> vigente.
+    /// La autorización y su token se emiten desde la notificación, no acá.
+    /// </summary>
+    [HttpPost("{numero}/solicitar-autorizacion")]
+    [Authorize("REQUISAS.EDITAR")]
+    public Task<IResult> SolicitarAutorizacion(string numero, CancellationToken cancellationToken)
+        => EjecutarAsync(async () =>
+        {
+            var resultado = await _aprobaciones.SolicitarRequisaAsync(numero, cancellationToken);
+            return ApiResponse<SolicitudAprobacionResultado>.Ok(
+                resultado,
+                resultado.Enviados == 0
+                    ? resultado.Mensaje ?? "No se enviaron solicitudes."
+                    : $"{resultado.Enviados} aprobador(es) notificado(s).").AHttp();
         });
 
     /// <summary>Emitir el token: lo hace un rol con DESBLOQUEAR, no quien edita.</summary>

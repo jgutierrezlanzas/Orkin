@@ -79,4 +79,11 @@ public sealed class NotificacionesOpciones
 
     /// <summary>Cantidad de avisos que devuelve la bandeja de la campana.</summary>
     public int TamanoBandeja { get; set; } = 50;
+
+    /// <summary>
+    /// Origen público de la web, sin barra final. Se deriva de <c>Cors:Origenes:0</c> en la API
+    /// para no pedir una variable nueva en los <c>.env</c> ni dejar que el correo apunte a otro
+    /// dominio que el que el navegador acepta. Vacío solo en pruebas o despliegues sin CORS.
+    /// </summary>
+    public string UrlWeb { get; set; } = string.Empty;
 }

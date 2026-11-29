@@ -7,13 +7,18 @@ namespace Orkin.Cotizador.Core.Application.Notificaciones;
 /// <param name="CuerpoHtml">Cuerpo HTML ya armado con datos del ERP.</param>
 /// <param name="CotizacionId">Relación opcional con una cotización propia.</param>
 /// <param name="ClaveNegocio">Clave determinista del origen; evita duplicados entre vueltas del job.</param>
+/// <param name="Id">
+/// Identificador elegido por quien encola. Las solicitudes de aprobación necesitan conocerlo antes
+/// de guardar la fila para poder poner el enlace <c>?abrir=</c> dentro del cuerpo del correo.
+/// </param>
 public sealed record SolicitudNotificacion(
     string TipoCodigo,
     string Destinatario,
     string Asunto,
     string CuerpoHtml,
     Guid? CotizacionId = null,
-    string? ClaveNegocio = null);
+    string? ClaveNegocio = null,
+    Guid? Id = null);
 
 /// <summary>Mensaje que se entrega al proveedor de correo.</summary>
 public sealed record CorreoSaliente(string Destinatario, string Asunto, string CuerpoHtml);
@@ -28,6 +33,10 @@ public sealed record ResultadoEnvioCorreo(bool Exito, string? IdExterno = null, 
 public sealed record ResultadoCola(int Encolados, int Enviados, int Fallidos, string? Mensaje = null);
 
 /// <summary>Una fila de la bandeja de la campana.</summary>
+/// <param name="AccionCodigo">
+/// Intención derivada de <c>ClaveNegocio</c>: <c>APROBAR_PLANTILLA</c>,
+/// <c>AUTORIZAR_REQUISA</c>, <c>USAR_TOKEN_REQUISA</c>, etc. Vacío en avisos legacy.
+/// </param>
 public sealed record NotificacionResumen(
     Guid Id,
     string TipoCodigo,
@@ -38,7 +47,11 @@ public sealed record NotificacionResumen(
     DateTime? EnviadoUtc,
     DateTime? LeidoUtc,
     int Intentos,
-    string? Error);
+    string? Error,
+    string AccionCodigo = "",
+    string RegistroClave = "",
+    string Solicitante = "",
+    string? Token = null);
 
 /// <summary>Bandeja completa: contador de no leídas para la campana y la lista reciente.</summary>
 public sealed record BandejaNotificaciones(
@@ -82,4 +95,41 @@ public interface INotificacionService
 
     /// <summary>Vuelve a poner en cola un envío fallido. Lo dispara un usuario con CONFIGURAR.</summary>
     Task<bool> ReenviarAsync(Guid id, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Resultado de pedir aprobación: cuántos aprobadores fueron notificados.</summary>
+public sealed record SolicitudAprobacionResultado(
+    int Enviados,
+    IReadOnlyList<string> Destinatarios,
+    string? Mensaje = null);
+
+/// <summary>Estado de la plantilla después de aprobarla desde una notificación.</summary>
+public sealed record ResultadoAprobacionPlantilla(
+    long Plantilla,
+    bool Aprobada,
+    DateTime? AprobadaUtc);
+
+/// <summary>Token de un solo uso entregado al solicitante tras autorizar una requisa.</summary>
+public sealed record ResultadoAutorizacionRequisa(
+    string Numero,
+    string Token,
+    DateTime ExpiraUtc);
+
+/// <summary>
+/// Flujo de aprobación remota. El solicitante encola avisos para quienes tienen el permiso vigente;
+/// el aprobador ejecuta la acción desde el correo o desde el panel, sin ir al puesto de trabajo.
+/// </summary>
+public interface IAprobacionNotificacionService
+{
+    Task<SolicitudAprobacionResultado> SolicitarPlantillaAsync(
+        long plantilla, CancellationToken cancellationToken = default);
+
+    Task<SolicitudAprobacionResultado> SolicitarRequisaAsync(
+        string numero, CancellationToken cancellationToken = default);
+
+    Task<ResultadoAprobacionPlantilla> AprobarPlantillaAsync(
+        Guid notificacionId, CancellationToken cancellationToken = default);
+
+    Task<ResultadoAutorizacionRequisa> AutorizarRequisaAsync(
+        Guid notificacionId, CancellationToken cancellationToken = default);
 }
