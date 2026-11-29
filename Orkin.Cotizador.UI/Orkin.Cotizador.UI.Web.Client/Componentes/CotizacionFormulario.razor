@@ -124,7 +124,13 @@
         <MudItem xs="12" md="4">
             <MudTextField Value="@TextoTipoCambio" Label="Tipo de cambio (automático)"
                           ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                          HelperText="El último valor conocido a la fecha de la cotización." />
+                          HelperText="Último valor registrado; se avisa si no es de la fecha elegida." />
+            @if (AvisoTipoCambio is not null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined" Class="mt-2">
+                    @AvisoTipoCambio
+                </MudAlert>
+            }
         </MudItem>
         <MudItem xs="12" md="4">
             <SelectorLegible TItem="ModalidadOpcionModel" TValue="string"
@@ -433,6 +439,18 @@
         _tipoCambioVigente is null
             ? ""
             : $"{_tipoCambioVigente.Valor:N4} — {_tipoCambioVigente.Fecha:dd/MM/yyyy}";
+
+    /// <summary>
+    /// Aviso cuando el valor usado no es de la fecha elegida. El servicio ya trae el último
+    /// registrado para no bloquear la cotización; aquí se hace visible su fecha, que es lo que
+    /// evita que alguien crea que está cotizando con el dólar de ese día.
+    /// </summary>
+    private string? AvisoTipoCambio =>
+        _tipoCambioVigente is null || _tipoCambioVigente.Fecha == Fecha
+            ? null
+            : _tipoCambioVigente.Fecha < Fecha
+                ? $"No hay tipo de cambio para {Fecha:dd/MM/yyyy}. Se usa el último registrado: {_tipoCambioVigente.Valor:N4} del {_tipoCambioVigente.Fecha:dd/MM/yyyy}."
+                : $"El último tipo de cambio registrado es del {_tipoCambioVigente.Fecha:dd/MM/yyyy}, posterior a la fecha de la cotización. Revísalo antes de guardar.";
 
     /// <summary>Recarga el TC cuando cambia la fecha de la cotización.</summary>
     private async Task CargarTipoCambioAsync()

@@ -5,7 +5,8 @@ using Orkin.Cotizador.Core.Infrastructure.Persistence;
 namespace Orkin.Cotizador.Core.Application.Catalogos;
 
 /// <summary>
-/// CRUD de tipos de cambio. El motor usa el último valor con fecha ≤ a la cotización.
+/// CRUD de tipos de cambio. El motor usa el último valor con fecha ≤ a la cotización y, si no
+/// hay ninguno tan antiguo, el último registrado (cuya fecha se devuelve para avisar en la UI).
 /// </summary>
 public sealed class TipoCambioService
 {
@@ -118,16 +119,31 @@ public sealed class TipoCambioService
     }
 
     /// <summary>
-    /// Obtiene el último tipo de cambio con fecha ≤ a la dada (para la cotización).
+    /// Obtiene el último tipo de cambio con fecha ≤ a la dada (para la cotización). Si no hay
+    /// ninguno tan antiguo, devuelve el último registrado: la cotización no se bloquea por una
+    /// fecha sin valor, y la fecha del registro viaja en la respuesta para que la interfaz avise
+    /// de que el valor no es el de ese día.
     /// </summary>
     public async Task<TipoCambio?> ObtenerVigenteAsync(
         DateOnly fecha,
         CancellationToken cancellationToken = default)
     {
-        return await _contexto.TipoCambio
+        IQueryable<TipoCambio> consulta = _contexto.TipoCambio
             .AsNoTracking()
             .Include(t => t.Fuente)
-            .Where(t => t.IsActive && t.Fecha <= fecha)
+            .Where(t => t.IsActive);
+
+        var vigente = await consulta
+            .Where(t => t.Fecha <= fecha)
+            .OrderByDescending(t => t.Fecha)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (vigente is not null)
+        {
+            return vigente;
+        }
+
+        return await consulta
             .OrderByDescending(t => t.Fecha)
             .FirstOrDefaultAsync(cancellationToken);
     }
