@@ -81,6 +81,8 @@ Debe publicar `0.0.0.0:80->80/tcp` y `0.0.0.0:443->443/tcp` y estar en `proxy-ne
 
 Si ya hay otro Traefik en el servidor, **no levantes un segundo**: agrega esa red al contenedor existente y comprueba que tenga los entrypoints `web`/`websecure`.
 
+> **Versión:** usar Traefik **≥ 3.6.1** con Docker 29 o superior. Las versiones antiguas (p. ej. `v3.2`) fijan la API de Docker en `1.24`; el daemon la rechaza con `client version 1.24 is too old. Minimum supported API version is 1.40`, el proveedor Docker no descubre contenedores y todo responde `404`. Si ves ese error en `docker logs orkin-traefik`, actualiza la imagen — no es problema de las reglas ni de las labels.
+
 ## 2. Preparar GitHub
 
 1. **Secrets** → *Settings → Secrets and variables → Actions → New repository secret*. Crear estos cuatro:

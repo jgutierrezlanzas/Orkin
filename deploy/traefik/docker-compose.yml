@@ -5,7 +5,9 @@
 #   cd /var/www/staging/orkin/deploy/traefik && docker compose up -d
 services:
   traefik:
-    image: traefik:v3.2
+    # >= 3.6.1 negocia la API de Docker. v3.2 trae el cliente fijado a 1.24 y
+    # Docker 29 (min API 1.40) lo rechaza: sin routers y todo da 404.
+    image: traefik:v3.6.6
     container_name: orkin-traefik
     restart: unless-stopped
     command:
