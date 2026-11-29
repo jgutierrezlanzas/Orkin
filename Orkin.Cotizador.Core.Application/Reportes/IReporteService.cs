@@ -50,6 +50,17 @@ public sealed record ReporteResultado(
     string Subtitulo);
 
 /// <summary>
+/// Ventana del visor paginado. <c>Total</c> es el número de filas del SP antes del recorte: los
+/// SPs legacy se ejecutan completos (D-22) y aquí solo se entrega la página pedida al navegador.
+/// </summary>
+public sealed record ReporteDatosPaginados(
+    ReporteDefinicion Definicion,
+    IReadOnlyList<Dictionary<string, object?>> Filas,
+    int Total,
+    int Pagina,
+    int TamanoPagina);
+
+/// <summary>
 /// Servicio de reportes de la Fase 7. Invoca los SPs <c>SINCO_IMPRIMIR_*</c> y
 /// <c>SINCO_CONSULTAR_*</c> con parámetros, sin reimplementarlos ni concatenar datos del usuario
 /// en SQL (D-22). Los mensajes <c>RAISERROR</c> se reenvían sin traducir.
@@ -64,6 +75,17 @@ public interface IReporteService
         string clave,
         IReadOnlyDictionary<string, object?> parametros,
         int? limite = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Devuelve una página del visor junto al total real. El PDF y el CSV siguen usando
+    /// <see cref="ObtenerAsync"/> sin límite, así que exportan el reporte completo.
+    /// </summary>
+    Task<ReporteDatosPaginados> ObtenerDatosPaginadosAsync(
+        string clave,
+        IReadOnlyDictionary<string, object?> parametros,
+        int pagina = 1,
+        int tamanio = 20,
         CancellationToken cancellationToken = default);
 
     Task<List<FirmaReporte>> ObtenerFirmasAsync(CancellationToken cancellationToken = default);
@@ -361,6 +383,27 @@ public sealed class ServicioReportes : IReporteService
                 subtitulo);
             throw new InvalidOperationException(ex.Message, ex);
         }
+    }
+
+    /// <inheritdoc />
+    public async Task<ReporteDatosPaginados> ObtenerDatosPaginadosAsync(
+        string clave,
+        IReadOnlyDictionary<string, object?> parametros,
+        int pagina = 1,
+        int tamanio = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await ObtenerAsync(clave, parametros, cancellationToken: cancellationToken);
+        var paginaNormalizada = Math.Max(1, pagina);
+        var tamanioNormalizado = Math.Clamp(tamanio, 1, 100);
+        var total = resultado.Filas.Count;
+        var filas = resultado.Filas
+            .Skip((paginaNormalizada - 1) * tamanioNormalizado)
+            .Take(tamanioNormalizado)
+            .ToList();
+
+        return new ReporteDatosPaginados(
+            resultado.Definicion, filas, total, paginaNormalizada, tamanioNormalizado);
     }
 
     /// <inheritdoc />

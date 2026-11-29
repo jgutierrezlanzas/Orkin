@@ -211,4 +211,45 @@ public sealed class ReportesServiceTests
 
         Assert.Equal(2, resultado.Filas.Count);
     }
+
+    [Fact]
+    public async Task ObtenerDatosPaginadosAsync_devuelve_la_pagina_y_el_total_real()
+    {
+        var lector = new LectorPrueba();
+        lector.Filas.AddRange(Enumerable.Range(1, 5).Select(i => new Dictionary<string, object?>
+        {
+            ["ORDEN_NUMERO"] = $"CN-{i:0000000}"
+        }));
+        var servicio = Crear(lector);
+
+        var resultado = await servicio.ObtenerDatosPaginadosAsync(
+            "orden", new Dictionary<string, object?> { ["numero"] = "CN-0000001" }, 2, 2,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(5, resultado.Total);
+        Assert.Equal(2, resultado.Pagina);
+        Assert.Equal(2, resultado.TamanoPagina);
+        Assert.Equal(2, resultado.Filas.Count);
+        Assert.Equal("CN-0000003", resultado.Filas[0]["ORDEN_NUMERO"]);
+    }
+
+    [Fact]
+    public async Task ObtenerDatosPaginadosAsync_normaliza_la_pagina_y_el_tamanio()
+    {
+        var lector = new LectorPrueba();
+        lector.Filas.AddRange(Enumerable.Range(1, 3).Select(i => new Dictionary<string, object?>
+        {
+            ["ORDEN_NUMERO"] = $"CN-{i:0000000}"
+        }));
+        var servicio = Crear(lector);
+
+        var resultado = await servicio.ObtenerDatosPaginadosAsync(
+            "orden", new Dictionary<string, object?> { ["numero"] = "CN-0000001" }, 0, 500,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, resultado.Pagina);
+        Assert.Equal(100, resultado.TamanoPagina);
+        Assert.Equal(3, resultado.Total);
+        Assert.Equal(3, resultado.Filas.Count);
+    }
 }

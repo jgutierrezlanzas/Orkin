@@ -87,7 +87,7 @@
                     </MudGrid>
 
                     <div class="d-flex flex-wrap gap-2 mt-4">
-                        <MudTooltip Text="Muestra hasta 100 filas en el visor">
+                        <MudTooltip Text="Muestra el reporte paginado; el PDF y el CSV exportan todos los datos">
                             <MudButton Variant="Variant.Filled" Color="Color.Primary"
                                        StartIcon="@Icons.Material.Filled.Search"
                                        Disabled="_cargandoDatos" OnClick="VerDatos">Ver datos</MudButton>
@@ -115,21 +115,24 @@
                     <div class="d-flex justify-space-between align-center mb-2">
                         <MudText Typo="Typo.subtitle2"> Vista previa </MudText>
                         <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                            @(_datos is null ? "Sin ejecutar" : $"{_datos.Filas.Count} de {_datos.Total} filas")
+                            @if (_datos is null)
+                            {
+                                <text>Sin ejecutar</text>
+                            }
+                            else
+                            {
+                                <text>@_datos.Filas.Count de @_datos.Total filas · página @_datos.Pagina de @_datos.TotalPaginas</text>
+                            }
                         </MudText>
                     </div>
 
-                    @if (_cargandoDatos)
-                    {
-                        <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
-                    }
-                    else if (_datos is null)
+                    @if (!_visorEjecutado)
                     {
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">
                             Elija los parámetros y presione <b>Ver datos</b>. La consulta es de solo lectura.
                         </MudText>
                     }
-                    else if (_datos.Filas.Count == 0)
+                    else if (_datos is not null && _datos.Total == 0)
                     {
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">
                             No hay filas para los parámetros indicados.
@@ -137,31 +140,27 @@
                     }
                     else
                     {
-                        <div class="overflow-auto">
-                            <table style="width: 100%; border-collapse: collapse; font-size: 0.82rem;">
-                                <thead>
-                                    <tr>
-                                        @foreach (var columna in _datos.Columnas)
-                                        {
-                                            <th class="pa-2" style="background:#F5F5F5; text-align:left; white-space:nowrap;">@columna.Titulo</th>
-                                        }
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var fila in _datos.Filas)
-                                    {
-                                        <tr>
-                                            @foreach (var columna in _datos.Columnas)
-                                            {
-                                                <td class="pa-2" style="border-bottom:1px solid #EEEEEE; white-space:nowrap;">
-                                                    @Valor(fila, columna.Clave)
-                                                </td>
-                                            }
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
+                        @* Las columnas vienen del catálogo, así que la tabla puede pedir la primera
+                           página ella sola sin una consulta previa duplicada. La clave se incrementa
+                           al cambiar reporte o parámetros para volver a la página 1. *@
+                        <MudTable @key="_visorKey" T="Dictionary<string, object?>" ServerData="@CargarPaginaAsync"
+                                  Hover="true" Dense="true" Breakpoint="Breakpoint.Sm" RowsPerPage="20">
+                            <HeaderContent>
+                                @foreach (var columna in _seleccionado.Columnas)
+                                {
+                                    <MudTh>@columna.Titulo</MudTh>
+                                }
+                            </HeaderContent>
+                            <RowTemplate>
+                                @foreach (var columna in _seleccionado.Columnas)
+                                {
+                                    <MudTd DataLabel="@columna.Titulo">@Valor(context, columna.Clave)</MudTd>
+                                }
+                            </RowTemplate>
+                            <PagerContent>
+                                <MudTablePager RowsPerPageString="Filas por página" />
+                            </PagerContent>
+                        </MudTable>
                     }
                 </MudPaper>
 
@@ -190,6 +189,8 @@
     private List<FirmaReporteModel> _firmas = [];
     private ReporteDefinicionModel? _seleccionado;
     private ReporteDatosModel? _datos;
+    private bool _visorEjecutado;
+    private int _visorKey;
     private Dictionary<string, string?> _textos = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, DateTime?> _fechas = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, bool> _booleanos = new(StringComparer.OrdinalIgnoreCase);
@@ -227,6 +228,8 @@
     {
         _seleccionado = reporte;
         _datos = null;
+        _visorEjecutado = false;
+        _visorKey++;
         _textos = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         _fechas = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
         _booleanos = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -314,25 +317,55 @@
         return resultado;
     }
 
-    private async Task VerDatos()
+    private void VerDatos()
     {
         if (_seleccionado is null)
         {
             return;
         }
 
-        _cargandoDatos = true;
         try
         {
-            _datos = await ServicioReportes.ObtenerDatosAsync(_seleccionado.Clave, Parametros());
+            // Validar los parámetros antes de recrear la tabla para no dejar un visor con datos
+            // de una consulta anterior. MudTable pide la página 1 al volver a montarse.
+            Parametros();
+            _datos = null;
+            _visorEjecutado = true;
+            _visorKey++;
         }
         catch (Exception ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
         }
-        finally
+    }
+
+    /// <summary>
+    /// Paginación en servidor: el SP se ejecuta completo en la API y solo llega una página al
+    /// navegador. El total es el del SP, no el de las filas recibidas.
+    /// </summary>
+    private async Task<TableData<Dictionary<string, object?>>> CargarPaginaAsync(
+        TableState state, CancellationToken cancellationToken)
+    {
+        try
         {
-            _cargandoDatos = false;
+            var datos = await ServicioReportes.ObtenerDatosAsync(
+                _seleccionado!.Clave, Parametros(), state.Page + 1, state.PageSize,
+                cancellationToken);
+            _datos = datos;
+            return new TableData<Dictionary<string, object?>>
+            {
+                Items = datos?.Filas ?? [],
+                TotalItems = datos?.Total ?? 0
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+            return new TableData<Dictionary<string, object?>>();
         }
     }
 

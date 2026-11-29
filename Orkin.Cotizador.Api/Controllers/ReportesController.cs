@@ -40,7 +40,7 @@ public sealed class ReportesController : ControllerBase
         return Results.Ok(ApiResponse<List<FirmaReporte>>.Ok(firmas));
     }
 
-    /// <summary>Vista previa acotada para el visor web.</summary>
+    /// <summary>Vista previa paginada para el visor web.</summary>
     [HttpGet("{clave}/datos")]
     [Authorize("REPORTES.VER")]
     public async Task<IResult> Datos(
@@ -52,26 +52,30 @@ public sealed class ReportesController : ControllerBase
         [FromQuery] int? mes,
         [FromQuery] string? fechaCorte,
         [FromQuery] bool? vencida,
-        [FromQuery] int limite = 100,
-        CancellationToken cancellationToken = default) =>
-        await EjecutarAsync(clave, Parametros(desde, hasta, numero, anio, mes, fechaCorte, vencida),
-            async (resultado, ct) =>
+        [FromQuery] int pagina = 1,
+        [FromQuery] int tamanio = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var parametros = Parametros(desde, hasta, numero, anio, mes, fechaCorte, vencida);
+        return await EjecutarAsync(
+            ct => _reportes.ObtenerDatosPaginadosAsync(clave, parametros, pagina, tamanio, ct),
+            (resultado, _) => Task.FromResult<IResult>(Results.Ok(ApiResponse<object>.Ok(new
             {
-                var datos = new
-                {
-                    clave = resultado.Definicion.Clave,
-                    nombre = resultado.Definicion.Nombre,
-                    columnas = resultado.Definicion.Columnas,
-                    filas = resultado.Filas,
-                    total = resultado.Filas.Count
-                };
-                return Results.Ok(ApiResponse<object>.Ok(datos));
-            }, Math.Clamp(limite, 1, 500), cancellationToken);
+                clave = resultado.Definicion.Clave,
+                nombre = resultado.Definicion.Nombre,
+                columnas = resultado.Definicion.Columnas,
+                filas = resultado.Filas,
+                total = resultado.Total,
+                pagina = resultado.Pagina,
+                tamanio = resultado.TamanoPagina
+            }))),
+            cancellationToken);
+    }
 
     /// <summary>Descarga el PDF generado en la API con QuestPDF desde el dataset del SP.</summary>
     [HttpGet("{clave}/pdf")]
     [Authorize("REPORTES.IMPRIMIR")]
-    public async Task<IResult> Pdf(
+    public Task<IResult> Pdf(
         string clave,
         [FromQuery] string? desde,
         [FromQuery] string? hasta,
@@ -81,16 +85,18 @@ public sealed class ReportesController : ControllerBase
         [FromQuery] string? fechaCorte,
         [FromQuery] bool? vencida,
         CancellationToken cancellationToken = default) =>
-        await EjecutarAsync(clave,
-            Parametros(desde, hasta, numero, anio, mes, fechaCorte, vencida),
+        EjecutarAsync(
+            ct => _reportes.ObtenerAsync(
+                clave, Parametros(desde, hasta, numero, anio, mes, fechaCorte, vencida),
+                cancellationToken: ct),
             (resultado, _) => Task.FromResult<IResult>(
                 Results.File(_generadorPdf.Generar(resultado), "application/pdf", $"{resultado.Definicion.Clave}.pdf")),
-            null, cancellationToken);
+            cancellationToken);
 
     /// <summary>Exporta el mismo dataset a CSV con BOM para que Excel respete los acentos.</summary>
     [HttpGet("{clave}/csv")]
     [Authorize("REPORTES.EXPORTAR")]
-    public async Task<IResult> Csv(
+    public Task<IResult> Csv(
         string clave,
         [FromQuery] string? desde,
         [FromQuery] string? hasta,
@@ -100,12 +106,14 @@ public sealed class ReportesController : ControllerBase
         [FromQuery] string? fechaCorte,
         [FromQuery] bool? vencida,
         CancellationToken cancellationToken = default) =>
-        await EjecutarAsync(clave,
-            Parametros(desde, hasta, numero, anio, mes, fechaCorte, vencida),
+        EjecutarAsync(
+            ct => _reportes.ObtenerAsync(
+                clave, Parametros(desde, hasta, numero, anio, mes, fechaCorte, vencida),
+                cancellationToken: ct),
             (resultado, _) => Task.FromResult<IResult>(
                 Results.File(_reportes.GenerarCsv(resultado), "text/csv; charset=utf-8",
                     $"{resultado.Definicion.Clave}.csv")),
-            null, cancellationToken);
+            cancellationToken);
 
     /// <summary>
     /// Impresión de una OT desde su listado. Está separado del PDF genérico porque el permiso es
@@ -116,13 +124,13 @@ public sealed class ReportesController : ControllerBase
     [Authorize("OT.IMPRIMIR")]
     public Task<IResult> ImprimirOrden(string numero, CancellationToken cancellationToken) =>
         EjecutarAsync(
-            "orden",
-            new Dictionary<string, object?> { ["numero"] = numero },
+            ct => _reportes.ObtenerAsync(
+                "orden", new Dictionary<string, object?> { ["numero"] = numero },
+                cancellationToken: ct),
             (resultado, _) => Task.FromResult<IResult>(Results.File(
                 _generadorPdf.Generar(resultado),
                 "application/pdf",
                 $"OT-{numero}.pdf")),
-            null,
             cancellationToken);
 
     /// <summary>
@@ -138,8 +146,9 @@ public sealed class ReportesController : ControllerBase
         [FromQuery] string? hasta,
         CancellationToken cancellationToken) =>
         EjecutarAsync(
-            "requisas",
-            Parametros(desde, hasta, null, null, null, null, null),
+            ct => _reportes.ObtenerAsync(
+                "requisas", Parametros(desde, hasta, null, null, null, null, null),
+                cancellationToken: ct),
             (resultado, _) =>
             {
                 var filas = resultado.Filas
@@ -158,7 +167,6 @@ public sealed class ReportesController : ControllerBase
                     "application/pdf",
                     $"RQ-{numero}.pdf"));
             },
-            null,
             cancellationToken);
 
     private static Dictionary<string, object?> Parametros(
@@ -176,16 +184,18 @@ public sealed class ReportesController : ControllerBase
         return parametros;
     }
 
-    private async Task<IResult> EjecutarAsync(
-        string clave,
-        IReadOnlyDictionary<string, object?> parametros,
-        Func<ReporteResultado, CancellationToken, Task<IResult>> respuesta,
-        int? limite,
+    /// <summary>
+    /// Ejecuta la consulta y traduce sus errores de la misma forma para la vista paginada, el PDF,
+    /// el CSV y las impresiones puntuales.
+    /// </summary>
+    private async Task<IResult> EjecutarAsync<T>(
+        Func<CancellationToken, Task<T>> consultar,
+        Func<T, CancellationToken, Task<IResult>> respuesta,
         CancellationToken cancellationToken)
     {
         try
         {
-            var resultado = await _reportes.ObtenerAsync(clave, parametros, limite, cancellationToken);
+            var resultado = await consultar(cancellationToken);
             return await respuesta(resultado, cancellationToken);
         }
         catch (KeyNotFoundException ex)

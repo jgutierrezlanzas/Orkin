@@ -35,16 +35,20 @@ public sealed class ReportesService
         return respuesta?.Datos ?? [];
     }
 
-    /// <summary>Vista previa acotada para el visor.</summary>
+    /// <summary>Una página del visor. El PDF y el CSV siguen pidiendo el dataset completo.</summary>
     public async Task<ReporteDatosModel?> ObtenerDatosAsync(
         string clave,
         IReadOnlyDictionary<string, object?> parametros,
-        int limite = 100)
+        int pagina = 1,
+        int tamanio = 20,
+        CancellationToken cancellationToken = default)
     {
         var query = Query(parametros);
-        query.Add($"limite={limite}");
+        query.Add($"pagina={pagina}");
+        query.Add($"tamanio={tamanio}");
         var respuesta = await _http.GetFromJsonAsync<ApiResponse<ReporteDatosModel>>(
-            $"api/reportes/{Uri.EscapeDataString(clave)}/datos?{string.Join('&', query)}");
+            $"api/reportes/{Uri.EscapeDataString(clave)}/datos?{string.Join('&', query)}",
+            cancellationToken);
         return respuesta?.Datos;
     }
 
