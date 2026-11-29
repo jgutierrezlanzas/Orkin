@@ -262,10 +262,10 @@ El sidebar es de la **plataforma**, no del cotizador:
 - ✅ `IReporteService`/`ServicioReportes` en Application: catálogo estático de **13 reportes**, un SP por reporte; los nombres de SP y de parámetro salen del catálogo y los valores viajan siempre como `SqlParameter` (sin concatenar datos del usuario). `ILectorSql` permite probarlo sin base de datos.
 - ✅ `GeneradorPdfReporte` en la API (QuestPDF 2026.9.1): mismo dataset del SP, cabecera corporativa, tabla y bloque de firmas leído de `vvTipodeDocumentosFirma` (`CODIGO='0003'`, `ACTIVO='SI'`). La web solo muestra el visor y dispara la descarga.
 - ✅ `ReportesController`: `catalogo`, `firmas`, `{clave}/datos`, `{clave}/pdf`, `{clave}/csv`, más `impresion/orden/{numero}` y `impresion/requisa/{numero}` para las acciones de cada módulo. Los `RAISERROR` se reenvían sin traducir.
-- ✅ `/reportes`: selección de reporte, parámetros según su tipo, vista previa acotada, descarga PDF/CSV y firma del documento 0003.
+- ✅ `/reportes`: selección de reporte, parámetros según su tipo, vista previa **paginada en servidor** (20 filas por página, `MudTablePager`, total real del SP), descarga PDF/CSV y firma del documento 0003. PDF y CSV siguen exportando el dataset completo.
 - ✅ Acciones de impresión en `/ordenes` (`OT.IMPRIMIR`) y `/requisas` (`REQUISAS.IMPRIMIR`), con tooltips que explican la validación del SP.
 - ✅ Permisos sembrados: módulo `REPORTES` con `REPORTES.VER`, `.IMPRIMIR`, `.EXPORTAR`; Administrador y Supervisor los tres, Vendedor solo `VER`.
-- ✅ 8 pruebas de `ServicioReportes` con doble de `ILectorSql`: catálogo, SQL parametrizado, conversiones, validación, límite del visor, firmas, CSV y propagación del mensaje legacy.
+- ✅ 10 pruebas de `ServicioReportes` con doble de `ILectorSql`: catálogo, SQL parametrizado, conversiones, validación, límite del visor, paginación (página 2 y normalización), firmas, CSV y propagación del mensaje legacy.
 
 **Quirks heredados documentados (no se corrigieron en el SP):**
 - `SINCO_CONSULTAR_RESUMENCOSTOS_SEMANAL` ignora `@Anyo`/`@Mes` y siempre usa `GETDATE()`; el visor lo advierte en la descripción del reporte.

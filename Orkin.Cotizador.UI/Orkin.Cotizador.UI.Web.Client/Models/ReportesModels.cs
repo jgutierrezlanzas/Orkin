@@ -48,5 +48,9 @@ public sealed class ReporteDatosModel
     public string Nombre { get; set; } = string.Empty;
     public IReadOnlyList<ReporteColumnaModel> Columnas { get; set; } = [];
     public IReadOnlyList<Dictionary<string, object?>> Filas { get; set; } = [];
+    /// <summary>Filas del SP antes del recorte, no las de la página actual.</summary>
     public int Total { get; set; }
+    public int Pagina { get; set; } = 1;
+    public int TamanoPagina { get; set; } = 20;
+    public int TotalPaginas => TamanoPagina <= 0 ? 0 : (int)Math.Ceiling((double)Total / TamanoPagina);
 }
