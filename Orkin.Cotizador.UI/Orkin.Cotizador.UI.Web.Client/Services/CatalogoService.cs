@@ -42,6 +42,26 @@ public sealed class CatalogoService
         return response?.Datos;
     }
 
+    /// <summary>
+    /// Última tasa de la vista de Softland cuando aún no se sincronizó a la tabla de la
+    /// plataforma. Es solo para mostrar: el cálculo sigue exigiendo la fila materializada.
+    /// </summary>
+    public async Task<TipoCambioModel?> ObtenerTipoCambioSoftlandVigenteAsync(DateOnly fecha)
+    {
+        var filas = await ListarTiposCambioSoftlandAsync();
+        var fila = filas.FirstOrDefault(f => f.Fecha <= fecha) ?? filas.FirstOrDefault();
+
+        return fila is null
+            ? null
+            : new TipoCambioModel
+            {
+                Fecha = fila.Fecha,
+                Valor = fila.Valor,
+                FuenteNombre = "Softland",
+                EsActivo = true
+            };
+    }
+
     public async Task<List<TipoCambioModel>> ListarTiposCambioAsync()
     {
         var respuesta = await _http.GetFromJsonAsync<ApiResponse<List<TipoCambioModel>>>("api/catalogos/tipos-cambio");
