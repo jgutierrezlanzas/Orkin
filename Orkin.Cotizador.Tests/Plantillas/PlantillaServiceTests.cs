@@ -236,6 +236,41 @@ public sealed class PlantillaServiceTests
     }
 
     [Fact]
+    public async Task Listar_FiltraPorEstadoDeAprobacionYActivo()
+    {
+        await using var laboratorio = new Laboratorio();
+        var servicio = Servicio(laboratorio);
+        var pendiente = await servicio.CrearAsync(DatosBase("PENDIENTE"));
+        var bloqueada = await servicio.CrearAsync(DatosBase("BLOQUEADA"));
+        var desbloqueada = await servicio.CrearAsync(DatosBase("DESBLOQUEADA"));
+
+        await servicio.AprobarAsync(bloqueada.Cabecera.Plantilla);
+        await servicio.AprobarAsync(desbloqueada.Cabecera.Plantilla);
+        var token = await servicio.AutorizarDesbloqueoAsync(desbloqueada.Cabecera.Plantilla);
+        await servicio.DesbloquearAsync(desbloqueada.Cabecera.Plantilla, token.Token);
+
+        Assert.Equal(
+            [pendiente.Cabecera.Plantilla],
+            (await servicio.ListarAsync(soloActivas: false, estado: "PENDIENTE"))
+                .Select(p => p.Cabecera.Plantilla));
+        Assert.Equal(
+            [bloqueada.Cabecera.Plantilla],
+            (await servicio.ListarAsync(soloActivas: false, estado: " bloqueada "))
+                .Select(p => p.Cabecera.Plantilla));
+        Assert.Equal(
+            [desbloqueada.Cabecera.Plantilla],
+            (await servicio.ListarAsync(soloActivas: false, estado: "DESBLOQUEADA"))
+                .Select(p => p.Cabecera.Plantilla));
+
+        Assert.Equal(3, (await servicio.ListarAsync(soloActivas: false)).Count);
+        Assert.Equal(3, (await servicio.ListarAsync(soloActivas: false, estado: "OTRO")).Count);
+
+        await servicio.DarDeBajaAsync(pendiente.Cabecera.Plantilla);
+        Assert.Empty(await servicio.ListarAsync(estado: "PENDIENTE"));
+        Assert.Single(await servicio.ListarAsync(soloActivas: false, estado: "PENDIENTE"));
+    }
+
+    [Fact]
     public async Task ListarPaginado_FiltraEnServidorYDevuelveTotal()
     {
         await using var laboratorio = new Laboratorio();

@@ -36,9 +36,11 @@ public sealed class PlantillasController : ControllerBase
         [FromQuery] string? texto,
         [FromQuery] string? cliente,
         [FromQuery] bool soloActivas = true,
+        [FromQuery] string? estado = null,
         CancellationToken cancellationToken = default)
     {
-        var resumen = await _servicio.ListarAsync(texto, cliente, soloActivas, cancellationToken);
+        var resumen = await _servicio.ListarAsync(
+            texto, cliente, soloActivas, estado, cancellationToken);
         var dtos = resumen.Select(AResumen).ToList();
         return ApiResponse<IReadOnlyList<PlantillaResumenResponse>>.Ok(dtos).AHttp();
     }
