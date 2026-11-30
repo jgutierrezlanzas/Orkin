@@ -85,6 +85,15 @@
         background: var(--mud-palette-surface);
         overflow: hidden;
     }
+
+    /* La grilla del calendario es HTML propio, no un MudTable: el overlay se posiciona
+       sobre el MudGrid y este contenido mantiene el spinner y el texto juntos. */
+    .calendario-cargando {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+    }
 </style>
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6">
@@ -162,7 +171,12 @@
                 </div>
             </div>
 
-            <MudGrid Spacing="0" Class="pa-3">
+            @if (_cargando)
+            {
+                <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+            }
+
+            <MudGrid Spacing="0" Class="pa-3" Style="position: relative;">
                 @* Panel de calendarios: un técnico = un calendario activable con su color. *@
                 <MudItem xs="12" md="2">
                     <MudPaper Class="pa-3" Elevation="1" Outlined="true" Style="position: sticky; top: 80px;">
@@ -360,6 +374,15 @@
                         }
                     </MudPaper>
                 </MudItem>
+
+                @* La grilla de la Lista trae Loading; el calendario es HTML a mano y necesita
+                   su propio aviso para que no parezca terminado mientras llegan las visitas. *@
+                <MudOverlay Visible="_cargando" Absolute="true" DarkBackground="true">
+                    <div class="calendario-cargando">
+                        <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" />
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">Cargando visitas del calendario…</MudText>
+                    </div>
+                </MudOverlay>
             </MudGrid>
         </MudTabPanel>
 
@@ -543,6 +566,9 @@
     private async Task Cargar()
     {
         _cargando = true;
+        // La primera carga corre dentro de OnInitializedAsync; sin repintar aquí el navegador
+        // no ve el overlay hasta que la API ya respondió, que es justo lo que se reportó.
+        StateHasChanged();
         try
         {
             DateOnly? desde = _rango?.Start is { } d ? DateOnly.FromDateTime(d) : null;
