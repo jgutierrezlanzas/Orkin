@@ -6,10 +6,12 @@
             cumple, el motivo aparece aquí mismo.
         </MudText>
         <MudForm @ref="_form">
-            <MudTextField @bind-Value="_clave" Label="Contraseña nueva" InputType="InputType.Password"
+            <MudTextField @bind-Value="_clave" Label="Contraseña nueva"
+                          InputType="@(_verClave ? InputType.Text : InputType.Password)"
                           Required="true" RequiredError="Ponga la contraseña nueva"
                           Adornment="Adornment.End"
                           AdornmentIcon="@(_verClave ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                          AdornmentAriaLabel="@(_verClave ? "Esconder la contraseña" : "Mostrar la contraseña")"
                           OnAdornmentClick="@(() => _verClave = !_verClave)"
                           Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
             <MudTextField @bind-Value="_confirmacion" Label="Repita la contraseña" InputType="InputType.Password"

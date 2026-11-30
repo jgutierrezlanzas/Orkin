@@ -31,11 +31,16 @@
                     <MudItem xs="12" md="4">
                         @* La clave inicial la elige quien crea, y el usuario la cambia al primer
                            ingreso: DebeCambiarContrasena viaja siempre en true al crear. *@
-                        <MudTextField @bind-Value="_contrasena" Label="Contraseña inicial" InputType="InputType.Password"
+                        @* El ojo cambia el InputType, no solo el icono: dejarlo fijo en Password
+                           hacía que pareciera funcionar sin mostrar nunca lo tecleado. *@
+                        <MudTextField @bind-Value="_contrasena" Label="Contraseña inicial"
+                                      InputType="@(_verContrasena ? InputType.Text : InputType.Password)"
                                       Required="true" RequiredError="Falta la contraseña inicial"
                                       Adornment="Adornment.End"
                                       AdornmentIcon="@(_verContrasena ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                      AdornmentAriaLabel="@(_verContrasena ? "Esconder la contraseña" : "Mostrar la contraseña")"
                                       OnAdornmentClick="@(() => _verContrasena = !_verContrasena)"
+                                      Immediate="true"
                                       Variant="Variant.Outlined" Margin="Margin.Dense" />
                     </MudItem>
                 }
