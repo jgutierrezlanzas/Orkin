@@ -17,6 +17,27 @@ public sealed class FuenteTipoCambioOption
     public string Nombre { get; set; } = string.Empty;
 }
 
+/// <summary>Fila de la vista <c>vvTipoCambioSoftland</c>: solo lectura, nunca se edita.</summary>
+public sealed class TipoCambioSoftlandModel
+{
+    public string CodigoTipoCambio { get; set; } = string.Empty;
+    public string? DescripcionTipoCambio { get; set; }
+    public DateOnly Fecha { get; set; }
+    public decimal Valor { get; set; }
+    public string? CodigoExterno { get; set; }
+    public string? UsuarioSoftland { get; set; }
+    public string? RowPointerSoftland { get; set; }
+}
+
+public sealed class SincronizacionTipoCambioModel
+{
+    public int Insertados { get; set; }
+    public int Actualizados { get; set; }
+    public int Omitidos { get; set; }
+    public DateOnly? UltimaFecha { get; set; }
+    public decimal? UltimoValor { get; set; }
+}
+
 /// <summary>Opción legible de una vista <c>vv*</c>: el código se guarda, el texto se muestra.</summary>
 public sealed class OpcionErpModel
 {

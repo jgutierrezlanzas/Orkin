@@ -54,30 +54,23 @@ public sealed class CatalogoService
         return respuesta?.Datos ?? [];
     }
 
-    public async Task<ApiResponse<TipoCambioModel>?> CrearTipoCambioAsync(TipoCambioModel modelo)
+    /// <summary>Histórico leído de la vista de Softland. Nunca se edita desde la web.</summary>
+    public async Task<List<TipoCambioSoftlandModel>> ListarTiposCambioSoftlandAsync()
     {
-        var request = new
-        {
-            modelo.Fecha,
-            modelo.Valor,
-            modelo.FuenteId
-        };
-
-        var response = await _http.PostAsJsonAsync("api/catalogos/tipos-cambio", request);
-        return await response.Content.ReadFromJsonAsync<ApiResponse<TipoCambioModel>>();
+        var respuesta = await _http.GetFromJsonAsync<ApiResponse<List<TipoCambioSoftlandModel>>>(
+            "api/catalogos/tipos-cambio/softland");
+        return respuesta?.Datos ?? [];
     }
 
-    public async Task<ApiResponse<TipoCambioModel>?> ActualizarTipoCambioAsync(TipoCambioModel modelo)
+    /// <summary>
+    /// Llama al SP de sincronización. <paramref name="soloUltimo"/> = <c>true</c> para la operación
+    /// diaria; <c>false</c> para cargar el histórico completo la primera vez.
+    /// </summary>
+    public async Task<ApiResponse<SincronizacionTipoCambioModel>?> SincronizarTiposCambioAsync(bool soloUltimo)
     {
-        var request = new
-        {
-            modelo.Fecha,
-            modelo.Valor,
-            modelo.FuenteId,
-            modelo.EsActivo
-        };
-
-        var response = await _http.PutAsJsonAsync($"api/catalogos/tipos-cambio/{modelo.Id}", request);
-        return await response.Content.ReadFromJsonAsync<ApiResponse<TipoCambioModel>>();
+        var valor = soloUltimo ? "true" : "false";
+        var response = await _http.PostAsJsonAsync(
+            $"api/catalogos/tipos-cambio/sincronizar?soloUltimo={valor}", new { });
+        return await response.Content.ReadFromJsonAsync<ApiResponse<SincronizacionTipoCambioModel>>();
     }
 }

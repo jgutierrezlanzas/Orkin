@@ -33,6 +33,20 @@ public sealed class TiposCambioController : ControllerBase
         return ApiResponse<IReadOnlyList<TipoCambioResponse>>.Ok(dtos).AHttp();
     }
 
+    /// <summary>
+    /// Histórico de Softland leído de la vista. Es solo lectura: nada de aquí escribe en FUMIPLAGA.
+    /// </summary>
+    [HttpGet("softland")]
+    public async Task<IResult> Softland(CancellationToken cancellationToken)
+    {
+        var datos = await _servicio.ListarSoftlandAsync(cancellationToken);
+        var dtos = datos.Select(d => new TipoCambioSoftlandResponse(
+            d.CodigoTipoCambio, d.DescripcionTipoCambio, d.Fecha, d.Valor,
+            d.CodigoExterno, d.UsuarioSoftland, d.RowPointerSoftland)).ToList();
+
+        return ApiResponse<IReadOnlyList<TipoCambioSoftlandResponse>>.Ok(dtos).AHttp();
+    }
+
     [HttpGet("fuentes")]
     public async Task<IResult> Fuentes(CancellationToken cancellationToken)
     {
@@ -81,37 +95,25 @@ public sealed class TiposCambioController : ControllerBase
         return ApiResponse<TipoCambioResponse>.Ok(AResponse(entidad)).AHttp();
     }
 
-    [HttpPost]
+    /// <summary>
+    /// Materializa en la base de plataforma los tipos de cambio de Softland. No hay alta manual:
+    /// la única forma de cargar la tasa es este SP.
+    /// </summary>
+    [HttpPost("sincronizar")]
     [Authorize("CATALOGOS.EDITAR")]
-    public async Task<IResult> Crear(
-        [FromBody] CrearTipoCambioRequest request,
-        CancellationToken cancellationToken)
+    public async Task<IResult> Sincronizar(
+        [FromQuery] bool soloUltimo = true,
+        [FromQuery] Guid? erpConexionId = null,
+        CancellationToken cancellationToken = default)
     {
-        var entidad = await _servicio.CrearAsync(
-            request.Fecha,
-            request.Valor,
-            request.FuenteId,
-            cancellationToken);
+        var resultado = await _servicio.SincronizarAsync(soloUltimo, erpConexionId, cancellationToken);
 
-        return ApiResponse<TipoCambioResponse>.Ok(AResponse(entidad)).AHttp();
-    }
-
-    [HttpPut("{id:guid}")]
-    [Authorize("CATALOGOS.EDITAR")]
-    public async Task<IResult> Actualizar(
-        Guid id,
-        [FromBody] ActualizarTipoCambioRequest request,
-        CancellationToken cancellationToken)
-    {
-        var entidad = await _servicio.ActualizarAsync(
-            id,
-            request.Fecha,
-            request.Valor,
-            request.FuenteId,
-            request.EsActivo,
-            cancellationToken);
-
-        return ApiResponse<TipoCambioResponse>.Ok(AResponse(entidad)).AHttp();
+        return ApiResponse<SincronizacionTipoCambioResponse>.Ok(new(
+            resultado.Insertados,
+            resultado.Actualizados,
+            resultado.Omitidos,
+            resultado.UltimaFecha,
+            resultado.UltimoValor)).AHttp();
     }
 
     private static TipoCambioResponse AResponse(Orkin.Cotizador.Core.Domain.Entidades.TipoCambio t)

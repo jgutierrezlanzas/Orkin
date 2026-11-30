@@ -89,6 +89,10 @@ public static class ApiResponseExtensions
 
             "CALCULO_INVALIDO" => StatusCodes.Status422UnprocessableEntity,
 
+            // ── 503 · Falta una pieza del despliegue, y la indicación va en el mensaje ─────────────
+
+            "SINCRONIZACION_NO_DISPONIBLE" => StatusCodes.Status503ServiceUnavailable,
+
             // ── 423 · Bloqueado, y se resuelve esperando ─────────────────────────────────────────
             // 423 y no 403 porque la diferencia le sirve al cliente: 403 dice "no va a pasar nunca",
             // y una cuenta bloqueada por intentos fallidos se destraba sola. Con 423 la interfaz

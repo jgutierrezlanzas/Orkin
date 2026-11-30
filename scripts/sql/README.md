@@ -1,0 +1,90 @@
+# Tipo de cambio desde Softland
+
+Scripts DDL que se ejecutan **a mano** en la base de plataforma:
+`SINCOERPORKIN_TST` (staging) y `SINCOERPORKIN` (producción). Nunca se ejecutan
+contra `FUMIPLAGA`: el usuario del ERP es de solo lectura.
+
+## Orden
+
+1. `01-vista-vvTipoCambioSoftland.sql` — cambiar `@BD_SOFTLAND` a
+   `FUMIPLAGA_TST` en staging y a `FUMIPLAGA` en producción. Crea
+   `dbo.vvTipoCambioSoftland` (solo lectura, tipo `OFIC`, deduplicado por fecha).
+2. `02-sp-SINCO_SINCRONIZAR_TIPO_CAMBIO.sql` — asegura la fuente `SOFTLAND`,
+   desactiva `MANUAL`/`BANCO_CENTRAL`/`API_EXTERNA`, crea
+   `dbo.SINCO_SINCRONIZAR_TIPO_CAMBIO`.
+
+No hay migración de EF para esto: la API **no crea** la vista ni el SP. Si
+faltan, los endpoints responden un error accionable, no un 500 opaco.
+
+## Primera corrida
+
+```sql
+-- Cargar el histórico completo: el motor necesita valor para fechas anteriores.
+EXEC dbo.SINCO_SINCRONIZAR_TIPO_CAMBIO @SoloUltimo = 0;
+```
+
+Corridas posteriores (la regla acordada es "el último registrado"):
+
+```sql
+EXEC dbo.SINCO_SINCRONIZAR_TIPO_CAMBIO @SoloUltimo = 1;
+```
+
+Resultado esperado con los datos actuales de `FUMIPLAGA_TST`:
+`UltimaFecha = 2026-09-01`, `UltimoValor = 36.624300`.
+
+## Contrato que consume la API
+
+```sql
+SELECT ... FROM dbo.vvTipoCambioSoftland ORDER BY Fecha DESC;
+
+EXEC dbo.SINCO_SINCRONIZAR_TIPO_CAMBIO @SoloUltimo = @SoloUltimo,
+                                       @ErpConexionId = @ErpConexionId;
+```
+
+Ambos se ejecutan con `ILectorSql` (la misma conexión de la plataforma), sin
+credenciales nuevas y sin tocar `int.ErpConexion.ContrasenaCifrada`.
+
+Endpoints de la API:
+
+- `GET /api/catalogos/tipos-cambio/softland` → filas de la vista.
+- `POST /api/catalogos/tipos-cambio/sincronizar?soloUltimo=true` → SP
+  (`CATALOGOS.EDITAR`). Usar `soloUltimo=false` solo para la carga inicial del
+  histórico.
+
+Si la vista o el SP no existen, responden `503 SINCRONIZACION_NO_DISPONIBLE`
+con el mensaje de qué scripts ejecutar. El alta y la edición manual
+(`POST`/`PUT /api/catalogos/tipos-cambio`) y el modal de la UI se retiraron:
+Softland es la única fuente. Si no hay tipo de cambio para calcular,
+`/api/cotizaciones/calcular` devuelve `422 CALCULO_INVALIDO` con la acción a
+tomar, en vez de un `500`.
+
+## Permisos
+
+La vista lee otra base. Si `cross db ownership chaining` está desactivado
+(valor por defecto), el login con el que la API abre
+`Database__ConnectionString` necesita `SELECT` directo sobre las dos tablas de
+Softland. Es un permiso de **solo lectura**, se ejecuta dentro de
+`FUMIPLAGA_TST` / `FUMIPLAGA` y no crea ni modifica nada en el ERP:
+
+```sql
+GRANT SELECT ON [FMP].[TIPO_CAMBIO_HIST] TO [<login_de_la_api>];
+GRANT SELECT ON [FMP].[TIPO_CAMBIO] TO [<login_de_la_api>];
+```
+
+Sin ese grant la vista se crea bien, pero la API recibe
+`The SELECT permission was denied on the object 'TIPO_CAMBIO_HIST'` al consultarla.
+
+## Precauciones
+
+- La columna de fuente en la tabla se llama `Fuente` (la propiedad C# es
+  `FuenteId`) y el índice único es `UX_TipoCambio_Fecha_Fuente (Fecha, Fuente)`.
+- `NEWSEQUENTIALID()` solo es válido como DEFAULT: el `INSERT` del SP omite
+  `Id` y deja que la columna lo genere.
+- El SP escribe en `dbo.TipoCambio` con SQL crudo, así que no pasa por el
+  `AuditSaveChangesInterceptor`. La trazabilidad queda en `UltimaSyncUtc` y en
+  `OrigenDatoId = ERP`, no en `aud.RegistroAuditoria`.
+- `HashContenido` se calcula con `HASHBYTES('SHA2_256', fecha|valor)`. Si más
+  adelante se vuelve a usar el cargador C#, su hash debe usar la misma
+  normalización o se contará como "actualizado" en cada corrida.
+- Baja lógica, nunca `DELETE`: las cotizaciones que usaron una fila antigua
+  conservan su `TipoCambioId`.

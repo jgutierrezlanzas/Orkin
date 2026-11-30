@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Orkin.Cotizador.Api.Extensions;
+using Orkin.Cotizador.Core.Application.Catalogos;
 using Orkin.Cotizador.Core.Domain.Catalogos;
 using Orkin.Cotizador.Core.Domain.Comun;
 using Orkin.Cotizador.Core.Domain.MotorCalculo;
@@ -134,6 +135,11 @@ public sealed class GlobalExceptionMiddleware
             // cargado, y el mensaje trae la tabla y el código, que es todo lo que hace falta.
             CatalogoNoResueltoException catalogo => ("CATALOGO_NO_RESUELTO", catalogo.Message),
 
+            // La vista o el SP no están creados en la BD de plataforma. El mensaje dice qué scripts
+            // ejecutar; no es un 500 opaco ni algo que quien cotiza pueda arreglar.
+            SincronizacionTipoCambioException sincronizacion =>
+                ("SINCRONIZACION_NO_DISPONIBLE", sincronizacion.Message),
+
             // Autenticado pero sin permiso. No se dice qué permiso falta: le enseñaría la
             // estructura de permisos a alguien que no debería verla.
             UnauthorizedAccessException =>
@@ -177,7 +183,7 @@ public sealed class GlobalExceptionMiddleware
         var nivel = codigo switch
         {
             "VALIDACION" or "DATO_INVALIDO" or "NO_AUTORIZADO" or "NO_ENCONTRADO"
-                or "CONCURRENCIA" => LogLevel.Warning,
+                or "CONCURRENCIA" or "SINCRONIZACION_NO_DISPONIBLE" => LogLevel.Warning,
 
             _ => LogLevel.Error
         };

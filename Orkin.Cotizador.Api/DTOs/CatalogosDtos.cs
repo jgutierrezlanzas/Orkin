@@ -220,16 +220,23 @@ public sealed record FuenteTipoCambioOption(
     string Codigo,
     string Nombre);
 
-public sealed record CrearTipoCambioRequest(
+/// <summary>Fila de la vista Softland, leída sin escribir en el ERP.</summary>
+public sealed record TipoCambioSoftlandResponse(
+    string CodigoTipoCambio,
+    string? DescripcionTipoCambio,
     DateOnly Fecha,
     decimal Valor,
-    byte FuenteId);
+    string? CodigoExterno,
+    string? UsuarioSoftland,
+    string? RowPointerSoftland);
 
-public sealed record ActualizarTipoCambioRequest(
-    DateOnly Fecha,
-    decimal Valor,
-    byte FuenteId,
-    bool EsActivo);
+/// <summary>Conteo devuelto por el SP de sincronización.</summary>
+public sealed record SincronizacionTipoCambioResponse(
+    int Insertados,
+    int Actualizados,
+    int Omitidos,
+    DateOnly? UltimaFecha,
+    decimal? UltimoValor);
 
 /// <summary>Respuesta de una frecuencia de servicio.</summary>
 public sealed record FrecuenciaResponse(
