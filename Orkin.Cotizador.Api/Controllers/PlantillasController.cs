@@ -154,6 +154,34 @@ public sealed class PlantillasController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Pide un token de desbloqueo por correo y panel a quienes tienen
+    /// <c>PLANTILLAS.DESBLOQUEAR</c> vigente. No desbloquea ni emite el token acá.
+    /// </summary>
+    [HttpPost("{plantilla:long}/solicitar-desbloqueo")]
+    [Authorize("PLANTILLAS.EDITAR")]
+    public async Task<IResult> SolicitarDesbloqueo(long plantilla, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resultado = await _aprobaciones.SolicitarDesbloqueoPlantillaAsync(
+                plantilla, cancellationToken);
+            return ApiResponse<SolicitudAprobacionResultado>.Ok(
+                resultado,
+                resultado.Enviados == 0
+                    ? resultado.Mensaje ?? "No se enviaron solicitudes."
+                    : $"{resultado.Enviados} autorizador(es) notificado(s).").AHttp();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return ApiResponse<object>.Error("NO_ENCONTRADO", ex.Message).AHttp();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ApiResponse<object>.Error("DATO_INVALIDO", ex.Message).AHttp();
+        }
+    }
+
     /// <summary>Aprueba y bloquea. Aprobar una plantilla desbloqueada vuelve a enllavarla.</summary>
     [HttpPost("{plantilla:long}/aprobar")]
     [Authorize("PLANTILLAS.APROBAR")]

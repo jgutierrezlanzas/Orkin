@@ -75,15 +75,20 @@ public static class PlantillasCorreo
         Guid notificacionId)
     {
         var abrir = Enlace(urlWeb, $"/notificaciones?abrir={notificacionId:N}");
-        var plantilla = string.Equals(entidad, AprobacionClave.Plantilla, StringComparison.Ordinal);
-        var destino = plantilla
+        var esPlantilla = string.Equals(entidad, AprobacionClave.Plantilla, StringComparison.Ordinal);
+        var esDesbloqueoPlantilla = string.Equals(
+            entidad, AprobacionClave.DesbloqueoPlantilla, StringComparison.Ordinal);
+        var destino = esPlantilla || esDesbloqueoPlantilla
             ? $"/plantillas?registro={Uri.EscapeDataString(registro)}"
             : $"/requisas?registro={Uri.EscapeDataString(registro)}";
         var ver = Enlace(urlWeb, destino);
-        var accion = plantilla ? "Aprobar plantilla" : "Autorizar desbloqueo";
+        var accion = esPlantilla
+            ? "Aprobar plantilla"
+            : esDesbloqueoPlantilla ? "Autorizar desbloqueo" : "Autorizar desbloqueo";
+        var nombre = esPlantilla || esDesbloqueoPlantilla ? "plantilla" : "requisa";
 
         return Encabezado +
-            $"<p>Se solicita su aprobación para la <strong>{Html(entidad.ToLowerInvariant())}</strong> " +
+            $"<p>Se solicita su aprobación para la <strong>{Html(nombre)}</strong> " +
             $"<strong>{Html(registro)}</strong>.</p>" +
             $"<table style=\"border-collapse:collapse;font-size:14px;\">" +
             $"<tr><td style=\"padding:4px 12px 4px 0;color:#666;\">Solicitada por</td>" +
@@ -110,16 +115,19 @@ public static class PlantillasCorreo
         string? token = null,
         DateTime? expiraUtc = null)
     {
-        var plantilla = string.Equals(entidad, AprobacionClave.Plantilla, StringComparison.Ordinal);
-        var destino = plantilla
+        var esPlantilla = string.Equals(entidad, AprobacionClave.Plantilla, StringComparison.Ordinal) ||
+            string.Equals(entidad, AprobacionClave.DesbloqueoPlantilla, StringComparison.Ordinal);
+        var destino = esPlantilla
             ? $"/plantillas?registro={Uri.EscapeDataString(registro)}"
             : $"/requisas?registro={Uri.EscapeDataString(registro)}";
         var ver = Enlace(urlWeb, destino);
+        var nombre = esPlantilla ? "plantilla" : "requisa";
 
         var cuerpo = Encabezado +
-            $"<p>La <strong>{Html(entidad.ToLowerInvariant())}</strong> " +
+            $"<p>La <strong>{Html(nombre)}</strong> " +
             $"<strong>{Html(registro)}</strong> fue " +
-            $"{Html(plantilla ? "aprobada" : "autorizada para desbloqueo")} por {Html(aprobador)}.</p>";
+            $"{Html(esPlantilla && token is null ? "aprobada" : "autorizada para desbloqueo")} " +
+            $"por {Html(aprobador)}.</p>";
 
         if (!string.IsNullOrWhiteSpace(token))
         {

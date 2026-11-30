@@ -35,6 +35,7 @@ public sealed record ResultadoCola(int Encolados, int Enviados, int Fallidos, st
 /// <summary>Una fila de la bandeja de la campana.</summary>
 /// <param name="AccionCodigo">
 /// Intención derivada de <c>ClaveNegocio</c>: <c>APROBAR_PLANTILLA</c>,
+/// <c>AUTORIZAR_DESBLOQUEO_PLANTILLA</c>, <c>USAR_TOKEN_PLANTILLA</c>,
 /// <c>AUTORIZAR_REQUISA</c>, <c>USAR_TOKEN_REQUISA</c>, etc. Vacío en avisos legacy.
 /// </param>
 public sealed record NotificacionResumen(
@@ -115,6 +116,12 @@ public sealed record ResultadoAutorizacionRequisa(
     string Token,
     DateTime ExpiraUtc);
 
+/// <summary>Token de un solo uso entregado al editor tras autorizar el desbloqueo de una plantilla.</summary>
+public sealed record ResultadoAutorizacionPlantilla(
+    long Plantilla,
+    string Token,
+    DateTime ExpiraUtc);
+
 /// <summary>
 /// Flujo de aprobación remota. El solicitante encola avisos para quienes tienen el permiso vigente;
 /// el aprobador ejecuta la acción desde el correo o desde el panel, sin ir al puesto de trabajo.
@@ -127,9 +134,15 @@ public interface IAprobacionNotificacionService
     Task<SolicitudAprobacionResultado> SolicitarRequisaAsync(
         string numero, CancellationToken cancellationToken = default);
 
+    Task<SolicitudAprobacionResultado> SolicitarDesbloqueoPlantillaAsync(
+        long plantilla, CancellationToken cancellationToken = default);
+
     Task<ResultadoAprobacionPlantilla> AprobarPlantillaAsync(
         Guid notificacionId, CancellationToken cancellationToken = default);
 
     Task<ResultadoAutorizacionRequisa> AutorizarRequisaAsync(
+        Guid notificacionId, CancellationToken cancellationToken = default);
+
+    Task<ResultadoAutorizacionPlantilla> AutorizarDesbloqueoPlantillaAsync(
         Guid notificacionId, CancellationToken cancellationToken = default);
 }

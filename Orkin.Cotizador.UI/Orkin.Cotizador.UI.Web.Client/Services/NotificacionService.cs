@@ -76,6 +76,14 @@ public sealed class NotificacionService
         return respuesta.Datos ?? new ResultadoAutorizacionRequisaVista();
     }
 
+    /// <summary>Autoriza el desbloqueo de plantilla y devuelve el token de un solo uso.</summary>
+    public async Task<ResultadoAutorizacionPlantillaVista> AutorizarDesbloqueoPlantillaAsync(Guid id)
+    {
+        var respuesta = await LeerAsync<ResultadoAutorizacionPlantillaVista>(
+            await _http.PostAsync($"{Base}/{id}/autorizar-desbloqueo-plantilla", null));
+        return respuesta.Datos ?? new ResultadoAutorizacionPlantillaVista();
+    }
+
     private static async Task<ApiResponse<T>> LeerAsync<T>(HttpResponseMessage respuesta)
     {
         var cuerpo = await respuesta.Content.ReadFromJsonAsync<ApiResponse<T>>();

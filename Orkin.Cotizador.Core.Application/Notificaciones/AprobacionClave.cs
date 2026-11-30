@@ -29,6 +29,7 @@ public static class AprobacionClave
     private const string FormatoId = "N";
 
     public const string Plantilla = "PLANTILLA";
+    public const string DesbloqueoPlantilla = "DESBLOQUEO_PLANTILLA";
     public const string Requisa = "REQUISA";
 
     /// <summary>Clave de una solicitud enviada a los aprobadores.</summary>
@@ -41,7 +42,7 @@ public static class AprobacionClave
             Prefijo, Solicitud, entidad, registro,
             solicitanteId.ToString(FormatoId), SinToken, notificacionId.ToString(FormatoId));
 
-    /// <summary>Clave de la respuesta al solicitante. El token se omite en plantillas.</summary>
+    /// <summary>Clave de la respuesta al solicitante. El token solo se incluye en desbloqueos.</summary>
     public static string Responder(
         string entidad,
         string registro,
@@ -80,8 +81,11 @@ public static class AprobacionClave
         }
 
         var entidad = partes[2];
-        if (!string.Equals(entidad, Plantilla, StringComparison.Ordinal) &&
-            !string.Equals(entidad, Requisa, StringComparison.Ordinal))
+        var esPlantilla = string.Equals(entidad, Plantilla, StringComparison.Ordinal);
+        var esDesbloqueoPlantilla = string.Equals(entidad, DesbloqueoPlantilla, StringComparison.Ordinal);
+        var esRequisa = string.Equals(entidad, Requisa, StringComparison.Ordinal);
+
+        if (!esPlantilla && !esDesbloqueoPlantilla && !esRequisa)
         {
             return null;
         }
@@ -89,13 +93,27 @@ public static class AprobacionClave
         var token = string.Equals(partes[5], SinToken, StringComparison.Ordinal) ? null : partes[5];
         var registro = partes[3];
 
-        var accion = esSolicitud
-            ? (string.Equals(entidad, Plantilla, StringComparison.Ordinal)
+        string accion;
+        if (esSolicitud)
+        {
+            accion = esPlantilla
                 ? "APROBAR_PLANTILLA"
-                : "AUTORIZAR_REQUISA")
-            : string.Equals(entidad, Plantilla, StringComparison.Ordinal)
-                ? "VER_PLANTILLA"
-                : token is null ? "VER_REQUISA" : "USAR_TOKEN_REQUISA";
+                : esDesbloqueoPlantilla
+                    ? "AUTORIZAR_DESBLOQUEO_PLANTILLA"
+                    : "AUTORIZAR_REQUISA";
+        }
+        else if (esPlantilla)
+        {
+            accion = "VER_PLANTILLA";
+        }
+        else if (esDesbloqueoPlantilla)
+        {
+            accion = token is null ? "VER_PLANTILLA" : "USAR_TOKEN_PLANTILLA";
+        }
+        else
+        {
+            accion = token is null ? "VER_REQUISA" : "USAR_TOKEN_REQUISA";
+        }
 
         return new AprobacionResumen(
             esSolicitud,

@@ -31,6 +31,34 @@ public sealed class AprobacionClaveTests
     }
 
     [Fact]
+    public void Una_solicitud_de_desbloqueo_de_plantilla_dice_que_hay_que_autorizar()
+    {
+        var clave = AprobacionClave.Solicitar(
+            AprobacionClave.DesbloqueoPlantilla, "1042", Solicitante, Notificacion);
+
+        var leida = AprobacionClave.Leer(clave);
+
+        Assert.NotNull(leida);
+        Assert.True(leida.EsSolicitud);
+        Assert.Equal(AprobacionClave.DesbloqueoPlantilla, leida.Entidad);
+        Assert.Equal("AUTORIZAR_DESBLOQUEO_PLANTILLA", leida.AccionCodigo);
+    }
+
+    [Fact]
+    public void La_respuesta_de_desbloqueo_de_plantilla_lleva_el_token()
+    {
+        var clave = AprobacionClave.Responder(
+            AprobacionClave.DesbloqueoPlantilla, "1042", Solicitante, Notificacion, "482715");
+
+        var leida = AprobacionClave.Leer(clave);
+
+        Assert.NotNull(leida);
+        Assert.False(leida.EsSolicitud);
+        Assert.Equal("482715", leida.Token);
+        Assert.Equal("USAR_TOKEN_PLANTILLA", leida.AccionCodigo);
+    }
+
+    [Fact]
     public void Una_solicitud_de_requisa_dice_que_hay_que_autorizar()
     {
         var clave = AprobacionClave.Solicitar(
@@ -111,6 +139,22 @@ public sealed class AprobacionClaveTests
                         Notificacion.ToString("N"), cuerpo, StringComparison.Ordinal);
         Assert.Contains("Cliente &amp; Hijos", cuerpo, StringComparison.Ordinal);
         Assert.Contains("Aprobar plantilla", cuerpo, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void El_correo_de_desbloqueo_lleva_el_enlace_de_la_plantilla_y_no_el_de_requisa()
+    {
+        var cuerpo = PlantillasCorreo.SolicitudAprobacion(
+            AprobacionClave.DesbloqueoPlantilla,
+            "1042",
+            "Cliente & Hijos",
+            "Ana Pérez",
+            "https://192.168.1.25/",
+            Notificacion);
+
+        Assert.Contains("https://192.168.1.25/plantillas?registro=1042", cuerpo, StringComparison.Ordinal);
+        Assert.DoesNotContain("/requisas", cuerpo, StringComparison.Ordinal);
+        Assert.Contains("Autorizar desbloqueo", cuerpo, StringComparison.Ordinal);
     }
 
     [Fact]
