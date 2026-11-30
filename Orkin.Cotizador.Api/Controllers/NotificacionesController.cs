@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
+using Orkin.Cotizador.Api.Extensions;
 using Orkin.Cotizador.Core.Application.Notificaciones;
 using Orkin.Cotizador.Core.Domain.Comun;
 
@@ -18,15 +19,18 @@ namespace Orkin.Cotizador.Api.Controllers;
 public sealed class NotificacionesController : ControllerBase
 {
     private readonly INotificacionService _notificaciones;
+    private readonly IAprobacionNotificacionService _aprobaciones;
     private readonly CorreoOpciones _correo;
     private readonly NotificacionesOpciones _opciones;
 
     public NotificacionesController(
         INotificacionService notificaciones,
+        IAprobacionNotificacionService aprobaciones,
         IOptions<CorreoOpciones> correo,
         IOptions<NotificacionesOpciones> opciones)
     {
         _notificaciones = notificaciones;
+        _aprobaciones = aprobaciones;
         _correo = correo.Value;
         _opciones = opciones.Value;
     }
@@ -58,7 +62,8 @@ public sealed class NotificacionesController : ControllerBase
             maximoIntentos = _opciones.MaximoIntentos,
             backoffBaseSegundos = _opciones.BackoffBaseSegundos,
             validarDefinicionesSp = _opciones.ValidarDefinicionesSp,
-            correoInterno = _opciones.CorreoInterno
+            correoInterno = _opciones.CorreoInterno,
+            urlWeb = _opciones.UrlWeb
         }));
 
     /// <summary>Recoge avisos de los SPs legacy. Operación manual; el job la hace sola.</summary>
@@ -101,6 +106,54 @@ public sealed class NotificacionesController : ControllerBase
     {
         var cantidad = await _notificaciones.MarcarTodasLeidasAsync(cancellationToken);
         return Results.Ok(ApiResponse<object>.Ok(new { marcadas = cantidad }));
+    }
+
+    /// <summary>
+    /// Ejecuta la aprobación de plantilla desde el correo o desde el panel. El permiso se vuelve a
+    /// comprobar en el servidor aunque el botón ya estuviera oculto en la interfaz.
+    /// </summary>
+    [HttpPost("{id:guid}/aprobar-plantilla")]
+    [Authorize("PLANTILLAS.APROBAR")]
+    public async Task<IResult> AprobarPlantilla(Guid id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resultado = await _aprobaciones.AprobarPlantillaAsync(id, cancellationToken);
+            return ApiResponse<ResultadoAprobacionPlantilla>.Ok(resultado,
+                $"Plantilla {resultado.Plantilla} aprobada y bloqueada.").AHttp();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return ApiResponse<object>.Error("NO_ENCONTRADO", ex.Message).AHttp();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ApiResponse<object>.Error("DATO_INVALIDO", ex.Message).AHttp();
+        }
+    }
+
+    /// <summary>
+    /// Autoriza el desbloqueo de la requisa y entrega el token de un solo uso. El mismo token se
+    /// envía por correo al solicitante y queda visible en su panel de notificaciones.
+    /// </summary>
+    [HttpPost("{id:guid}/autorizar-requisa")]
+    [Authorize("REQUISAS.DESBLOQUEAR")]
+    public async Task<IResult> AutorizarRequisa(Guid id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resultado = await _aprobaciones.AutorizarRequisaAsync(id, cancellationToken);
+            return ApiResponse<ResultadoAutorizacionRequisa>.Ok(resultado,
+                $"Requisa {resultado.Numero} autorizada; el token vence en diez minutos.").AHttp();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return ApiResponse<object>.Error("NO_ENCONTRADO", ex.Message).AHttp();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ApiResponse<object>.Error("DATO_INVALIDO", ex.Message).AHttp();
+        }
     }
 
     /// <summary>Vuelve a poner en cola un envío fallido. Requiere confirmación en la UI.</summary>

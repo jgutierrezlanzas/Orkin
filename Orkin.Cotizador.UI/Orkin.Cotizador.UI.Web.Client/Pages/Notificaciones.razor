@@ -1,19 +1,22 @@
 @page "/notificaciones"
 @attribute [Authorize("NOTIFICACIONES.VER")]
 @layout MainLayout
+@using Orkin.Cotizador.UI.Shared.Comun
 @using Orkin.Cotizador.UI.Shared.Notificaciones
 @using Orkin.Cotizador.UI.Web.Client.Models
 @inject NotificacionService Servicio
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IDialogService Dialogos
 @inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6">
     <div class="d-flex justify-space-between align-center mb-4">
         <div>
             <MudText Typo="Typo.h4" Color="Color.Primary">Notificaciones</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Bandeja de avisos y cola de correo
+                Tus avisos y cola de correo
             </MudText>
         </div>
         <div class="d-flex flex-wrap gap-2">
@@ -42,6 +45,58 @@
             }
         </div>
     </div>
+
+    @* Enlace que viene en el correo: /notificaciones?abrir=<id>. Con sesión abierta en el móvil
+       queda parado en la solicitud; sin sesión, RedirectToLogin preserva el returnUrl. *@
+    @if (_avisoAbierto is not null)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-3" Variant="Variant.Outlined">
+            <div class="d-flex justify-space-between align-center flex-wrap gap-2">
+                <div>
+                    <MudText Typo="Typo.subtitle2">@_avisoAbierto.Asunto</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                        @AccionLegible(_avisoAbierto) · Registro @_avisoAbierto.RegistroClave
+                        @if (!string.IsNullOrWhiteSpace(_avisoAbierto.Solicitante))
+                        {
+                            <text>· Solicitado por @_avisoAbierto.Solicitante</text>
+                        }
+                    </MudText>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    @if (_avisoAbierto.AccionCodigo == "APROBAR_PLANTILLA" && _puedeAprobar)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                   OnClick="@(() => AprobarPlantillaAsync(_avisoAbierto))">
+                            Aprobar plantilla
+                        </MudButton>
+                    }
+                    @if (_avisoAbierto.AccionCodigo == "AUTORIZAR_REQUISA" && _puedeAutorizar)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                   OnClick="@(() => AutorizarRequisaAsync(_avisoAbierto))">
+                            Autorizar desbloqueo
+                        </MudButton>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_avisoAbierto.RegistroClave))
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small"
+                                   Href="@RutaRegistro(_avisoAbierto)">
+                            Ver registro
+                        </MudButton>
+                    }
+                </div>
+            </div>
+        </MudAlert>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_tokenAutorizado))
+    {
+        <MudAlert Severity="Severity.Success" Class="mb-3" Variant="Variant.Outlined">
+            Token de desbloqueo: <strong style="font-family:monospace;font-size:1.1rem;">@_tokenAutorizado</strong>
+            — cópielo ahora; es de un solo uso y vence en diez minutos. También quedó en el correo
+            del solicitante y en su bandeja.
+        </MudAlert>
+    }
 
     <MudGrid Spacing="3" Class="mb-3">
         <MudItem xs="12" sm="6" md="3">
@@ -95,7 +150,7 @@
         <div class="d-flex justify-space-between align-center mb-2">
             <MudText Typo="Typo.subtitle2">Bandeja</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Solo avisos enviados correctamente; los fallidos quedan en la cola con su error.
+                Solo avisos enviados a tu correo; los fallidos quedan en la cola con su error.
             </MudText>
         </div>
 
@@ -106,8 +161,8 @@
         else if (_filas.Count == 0)
         {
             <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                No hay notificaciones enviadas. Recoja los avisos pendientes y procese la cola
-                para verlos acá.
+                No hay notificaciones enviadas a tu correo. Recoja los avisos pendientes y
+                procese la cola para verlas acá.
             </MudText>
         }
         else
@@ -153,6 +208,34 @@
                                                            aria-label="Marcar como leída" />
                                         </MudTooltip>
                                     }
+                                    @if (aviso.AccionCodigo == "APROBAR_PLANTILLA" && _puedeAprobar)
+                                    {
+                                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                                   OnClick="@(() => AprobarPlantillaAsync(aviso))">
+                                            Aprobar
+                                        </MudButton>
+                                    }
+                                    @if (aviso.AccionCodigo == "AUTORIZAR_REQUISA" && _puedeAutorizar)
+                                    {
+                                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                                   OnClick="@(() => AutorizarRequisaAsync(aviso))">
+                                            Autorizar
+                                        </MudButton>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(aviso.Token))
+                                    {
+                                        <span style="font-family:monospace;font-size:1rem;">@aviso.Token</span>
+                                        <MudTooltip Text="Copiar token de un solo uso">
+                                            <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
+                                                           Size="Size.Small" Color="Color.Primary"
+                                                           OnClick="@(() => CopiarAsync(aviso.Token!))"
+                                                           aria-label="Copiar token" />
+                                        </MudTooltip>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(aviso.RegistroClave))
+                                    {
+                                        <a href="@RutaRegistro(aviso)">Ver registro</a>
+                                    }
                                     @if (_puedeConfigurar)
                                     {
                                         <MudTooltip Text="Vuelve a encolar el correo para intentar el envío real otra vez">
@@ -175,14 +258,27 @@
 @code {
     private bool _cargando;
     private bool _puedeConfigurar;
+    private bool _puedeAprobar;
+    private bool _puedeAutorizar;
     private int _noLeidas;
+    private Guid? _abrirId;
+    private string? _tokenAutorizado;
+    private NotificacionResumenVista? _avisoAbierto;
     private List<NotificacionResumenVista> _filas = [];
     private NotificacionConfiguracionVista? _configuracion;
 
     protected override async Task OnInitializedAsync()
     {
+        var abrir = ConsultaUrl.Valor(Navigation.Uri, "abrir");
+        if (Guid.TryParse(abrir, out var id))
+        {
+            _abrirId = id;
+        }
+
         var estado = await AuthStateProvider.GetAuthenticationStateAsync();
         _puedeConfigurar = estado.User.HasClaim("orkin:permiso", "NOTIFICACIONES.CONFIGURAR");
+        _puedeAprobar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.APROBAR");
+        _puedeAutorizar = estado.User.HasClaim("orkin:permiso", "REQUISAS.DESBLOQUEAR");
         await CargarAsync();
 
         if (_puedeConfigurar)
@@ -206,6 +302,16 @@
             var bandeja = await Servicio.ObtenerBandejaAsync();
             _noLeidas = bandeja.NoLeidas;
             _filas = bandeja.Recientes.ToList();
+            _avisoAbierto = _abrirId is null
+                ? null
+                : _filas.FirstOrDefault(f => f.Id == _abrirId.Value);
+
+            if (_avisoAbierto is { LeidoUtc: null })
+            {
+                await Servicio.MarcarLeidaAsync(_avisoAbierto.Id);
+                _avisoAbierto.LeidoUtc = DateTime.UtcNow;
+                _noLeidas = Math.Max(0, _noLeidas - 1);
+            }
         }
         catch (Exception ex)
         {
@@ -234,7 +340,7 @@
     {
         var confirmacion = await ConfirmarAsync(
             "Marcar todas como leídas",
-            "Se descuentan del badge todas las notificaciones enviadas. Los correos y sus errores se conservan en la bitácora.");
+            "Se descuentan del badge tus notificaciones enviadas. Los correos y sus errores se conservan en la bitácora.");
         if (!confirmacion) return;
 
         try
@@ -315,6 +421,88 @@
         {
             Snackbar.Add($"No se pudo reenviar: {ex.Message}", Severity.Error);
         }
+    }
+
+    private async Task AprobarPlantillaAsync(NotificacionResumenVista aviso)
+    {
+        var confirmacion = await ConfirmarAsync(
+            "Aprobar plantilla",
+            $"Se aprobará y bloqueará la plantilla {aviso.RegistroClave}. " +
+            "El solicitante recibirá la confirmación por correo y en su panel.");
+        if (!confirmacion) return;
+
+        _cargando = true;
+        try
+        {
+            var resultado = await Servicio.AprobarPlantillaAsync(aviso.Id);
+            Snackbar.Add($"Plantilla {resultado.Plantilla} aprobada.", Severity.Success);
+            await CargarAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo aprobar: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    private async Task AutorizarRequisaAsync(NotificacionResumenVista aviso)
+    {
+        var confirmacion = await ConfirmarAsync(
+            "Autorizar desbloqueo",
+            $"Se autorizará el desbloqueo de la requisa {aviso.RegistroClave}. " +
+            "Se generará un token de un solo uso que se enviará por correo al solicitante.");
+        if (!confirmacion) return;
+
+        _cargando = true;
+        try
+        {
+            var resultado = await Servicio.AutorizarRequisaAsync(aviso.Id);
+            _tokenAutorizado = resultado.Token;
+            Snackbar.Add($"Requisa {resultado.Numero} autorizada. Token: {resultado.Token}", Severity.Success);
+            await CargarAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo autorizar: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    private async Task CopiarAsync(string token)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", token);
+            Snackbar.Add("Token copiado.", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("No se pudo copiar; selecciónelo y cópielo manualmente.", Severity.Warning);
+        }
+    }
+
+    private static string AccionLegible(NotificacionResumenVista aviso) => aviso.AccionCodigo switch
+    {
+        "APROBAR_PLANTILLA" => "Aprobación de plantilla pendiente",
+        "AUTORIZAR_REQUISA" => "Autorización de requisa pendiente",
+        "USAR_TOKEN_REQUISA" => "Requisa autorizada · token de un solo uso",
+        "VER_PLANTILLA" => "Plantilla aprobada",
+        "VER_REQUISA" => "Requisa autorizada",
+        _ => "Aviso"
+    };
+
+    private static string RutaRegistro(NotificacionResumenVista aviso)
+    {
+        var registro = Uri.EscapeDataString(aviso.RegistroClave);
+        return aviso.AccionCodigo.Contains("PLANTILLA", StringComparison.Ordinal)
+            ? $"/plantillas?registro={registro}"
+            : $"/requisas?registro={registro}";
     }
 
     private async Task<bool> ConfirmarAsync(string titulo, string mensaje)

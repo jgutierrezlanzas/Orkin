@@ -1,11 +1,13 @@
 @page "/plantillas"
 @attribute [Authorize("PLANTILLAS.VER")]
 @layout MainLayout
+@using Orkin.Cotizador.UI.Shared.Comun
 @inject PlantillaService ServicioPlantillas
 @inject CatalogoService Catalogos
 @inject AuthenticationStateProvider AuthStateProvider
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject NavigationManager Navigation
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6">
     <div class="d-flex justify-space-between align-center mb-4">
@@ -88,6 +90,13 @@
                                            OnClick="@(() => Copiar(context))" aria-label="Copiar" />
                         </MudTooltip>
                     }
+                    @if (_puedeSolicitar && !context.Aprobada)
+                    {
+                        <MudTooltip Text="Enviar solicitud de aprobación por correo y panel">
+                            <MudIconButton Icon="@Icons.Material.Filled.Send" Size="Size.Small" Color="Color.Info"
+                                           OnClick="@(() => SolicitarAprobacion(context))" aria-label="Solicitar aprobación" />
+                        </MudTooltip>
+                    }
                     @if (_puedeAprobar && (!context.Aprobada || context.Desbloqueada))
                     {
                         <MudTooltip Text="@(context.Desbloqueada ? "Volver a bloquear (aprobar de nuevo)" : "Aprobar plantilla")">
@@ -134,8 +143,10 @@
     private string? _cliente;
     private bool _soloActivas = true;
     private bool _cargando;
+    private long? _registroABrir;
     private bool _puedeEditar;
     private bool _puedeCopiar;
+    private bool _puedeSolicitar;
     private bool _puedeEliminar;
     private bool _puedeAprobar;
     private bool _puedeDesbloquear;
@@ -145,13 +156,45 @@
         var estado = await AuthStateProvider.GetAuthenticationStateAsync();
         _puedeEditar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.EDITAR");
         _puedeCopiar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.COPIAR");
+        _puedeSolicitar = _puedeEditar || _puedeCopiar;
         _puedeEliminar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.ELIMINAR");
+
+        var registro = ConsultaUrl.Valor(Navigation.Uri, "registro");
+        if (long.TryParse(registro, out var plantilla))
+        {
+            _registroABrir = plantilla;
+        }
         _puedeAprobar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.APROBAR");
         _puedeDesbloquear = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.DESBLOQUEAR");
 
         await Task.WhenAll(
             CargarCatalogo(),
             Cargar());
+    }
+
+    /// <summary>El enlace del correo abre directamente el registro que se quiere aprobar.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _registroABrir is null)
+        {
+            return;
+        }
+
+        var plantilla = _registroABrir.Value;
+        _registroABrir = null;
+
+        try
+        {
+            var completa = await ServicioPlantillas.ObtenerAsync(plantilla);
+            if (completa is not null)
+            {
+                await AbrirDialogo(completa, esEdicion: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo abrir la plantilla {plantilla}: {ex.Message}", Severity.Error);
+        }
     }
 
     private async Task CargarCatalogo() => _clientes = (await Catalogos.ListarOpcionesErpAsync()).Clientes;
@@ -263,6 +306,47 @@
         else
         {
             Snackbar.Add("No se pudo dar de baja la plantilla.", Severity.Error);
+        }
+    }
+
+    /// <summary>No aprueba: encola el aviso para quienes tienen PLANTILLAS.APROBAR vigente.</summary>
+    private async Task SolicitarAprobacion(PlantillaModel plantilla)
+    {
+        var dialogo = await DialogService.ShowAsync<ConfirmarDialogo>(
+            "Solicitar aprobación",
+            new DialogParameters<ConfirmarDialogo>
+            {
+                { d => d.Titulo, $"Plantilla {plantilla.Plantilla}" },
+                {
+                    d => d.Mensaje,
+                    "Se enviará un correo y una notificación a todos los aprobadores con permiso vigente. " +
+                    "La plantilla no cambia de estado hasta que uno de ellos apruebe desde el correo o el panel."
+                }
+            }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+
+        var resultado = await dialogo.Result;
+        if (resultado.Canceled || resultado.Data is not true)
+        {
+            return;
+        }
+
+        try
+        {
+            var respuesta = await ServicioPlantillas.SolicitarAprobacionAsync(plantilla.Plantilla);
+            if (respuesta?.Exito == true && respuesta.Datos?.Enviados > 0)
+            {
+                Snackbar.Add(
+                    $"{respuesta.Datos.Enviados} aprobador(es) notificado(s) por correo y panel.",
+                    Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(respuesta?.Mensaje ?? "No se pudo enviar la solicitud.", Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo solicitar la aprobación: {ex.Message}", Severity.Error);
         }
     }
 

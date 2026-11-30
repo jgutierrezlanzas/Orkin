@@ -123,6 +123,13 @@ public sealed class PlantillaService
         return await response.Content.ReadFromJsonAsync<ApiResponse<PlantillaModel>>();
     }
 
+    /// <summary>Pide aprobación por correo y panel; no aprueba la plantilla.</summary>
+    public async Task<ApiResponse<SolicitudAprobacionResultadoVista>?> SolicitarAprobacionAsync(long plantilla)
+    {
+        var respuesta = await _http.PostAsync($"api/plantillas/{plantilla}/solicitar-aprobacion", content: null);
+        return await respuesta.Content.ReadFromJsonAsync<ApiResponse<SolicitudAprobacionResultadoVista>>();
+    }
+
     public async Task<ApiResponse<PlantillaModel>?> CopiarAsync(long plantilla, string? descripcionTrabajo)
     {
         var response = await _http.PostAsJsonAsync(

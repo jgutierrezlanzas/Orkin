@@ -66,6 +66,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ValidadorSpNotificacion>();
         services.AddScoped<IProveedorCorreo, ProveedorCorreoSmtp>();
         services.AddScoped<INotificacionService, NotificacionService>();
+        services.AddScoped<IAprobacionNotificacionService, AprobacionNotificacionService>();
         services.AddHostedService<NotificacionBackgroundService>();
 
         // D-24: el único catálogo que se sigue cargando es el tipo de cambio. Los demás se leen

@@ -3,6 +3,9 @@
 @code {
     protected override void OnInitialized()
     {
-        Navigation.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri))}");
+        // La barra inicial es parte del contrato: Login.razor solo acepta returnUrl locales que
+        // empiecen con '/', para no convertir el login en un redireccionamiento abierto.
+        var relativa = Navigation.ToBaseRelativePath(Navigation.Uri);
+        Navigation.NavigateTo($"/login?returnUrl={Uri.EscapeDataString("/" + relativa.TrimStart('/'))}");
     }
 }

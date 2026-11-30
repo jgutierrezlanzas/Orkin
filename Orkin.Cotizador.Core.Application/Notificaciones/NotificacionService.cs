@@ -85,6 +85,7 @@ public sealed class NotificacionService : INotificacionService
         var ahora = Ahora();
         var fila = new NotificacionEnviada
         {
+            Id = solicitud.Id ?? Guid.NewGuid(),
             TipoId = tipoId,
             CotizacionId = solicitud.CotizacionId,
             Destinatario = solicitud.Destinatario.Trim(),
@@ -215,33 +216,96 @@ public sealed class NotificacionService : INotificacionService
     /// <inheritdoc />
     public async Task<BandejaNotificaciones> ObtenerBandejaAsync(CancellationToken cancellationToken = default)
     {
+        var correo = await CorreoDelUsuarioActualAsync(cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(correo))
+        {
+            _log.LogDebug(
+                "Bandeja vacía: el usuario actual no tiene un correo asociado en seg.Usuario.");
+            return new BandejaNotificaciones(0, []);
+        }
+
+        var destino = correo.ToUpperInvariant();
+
         var enviadaId = await _catalogos.IdAsync<EstadoNotificacionCatalogo>("ENVIADA", cancellationToken);
         var tipos = await _catalogos.ListarAsync<TipoNotificacionCatalogo>(false, cancellationToken);
         var estados = await _catalogos.ListarAsync<EstadoNotificacionCatalogo>(false, cancellationToken);
         var porTipo = tipos.ToDictionary(t => t.Id, t => t.Codigo);
         var porEstado = estados.ToDictionary(e => e.Id, e => e.Codigo);
 
-        var noLeidas = await _contexto.NotificacionEnviada
-            .CountAsync(n => n.EstadoId == enviadaId && n.LeidoUtc == null, cancellationToken);
+        // La campana es del usuario, no del sistema: un aviso enviado a otro correo no debe
+        // descontar el badge de quien abre la página. La comparación se normaliza a UPPER
+        // porque es lo que SQL Server traduce y el collation del sistema es case-insensitive.
+        var propias = _contexto.NotificacionEnviada
+            .Where(n => n.Destinatario != null && n.Destinatario.ToUpper() == destino);
 
-        var filas = await _contexto.NotificacionEnviada
-            .Where(n => n.EstadoId == enviadaId)
-            .OrderByDescending(n => n.EnviadoUtc)
-            .ThenByDescending(n => n.CreatedAt)
+        // Las solicitudes de aprobación se muestran aunque el correo todavía no haya salido: el
+        // panel es la segunda vía de la aprobación remota, no un eco del proveedor SMTP. Los avisos
+        // legacy siguen entrando solo cuando ya fueron enviados.
+        var visibles = propias.Where(n =>
+            n.EstadoId == enviadaId ||
+            (n.ClaveNegocio != null && n.ClaveNegocio.StartsWith(AprobacionClave.PrefijoClave)));
+
+        var noLeidas = await visibles
+            .CountAsync(n => n.LeidoUtc == null, cancellationToken);
+
+        var filas = await visibles
+            .OrderByDescending(n => n.CreatedAt)
+            .ThenByDescending(n => n.EnviadoUtc)
             .Take(Math.Max(1, _opciones.TamanoBandeja))
             .ToListAsync(cancellationToken);
 
-        var recientes = filas.Select(n => new NotificacionResumen(
-            n.Id,
-            porTipo.GetValueOrDefault(n.TipoId, string.Empty),
-            tipos.FirstOrDefault(t => t.Id == n.TipoId)?.Nombre ?? string.Empty,
-            n.Asunto ?? string.Empty,
-            n.Destinatario,
-            porEstado.GetValueOrDefault(n.EstadoId, string.Empty),
-            n.EnviadoUtc,
-            n.LeidoUtc,
-            n.Intentos,
-            n.Error)).ToArray();
+        var aprobaciones = filas.ToDictionary(n => n.Id, n => AprobacionClave.Leer(n.ClaveNegocio));
+
+        // La clave guarda el Guid del solicitante, no su correo, para no pasar de los 200
+        // caracteres de la columna. Acá se traduce a un nombre legible para la bandeja; si el
+        // usuario ya no existe, se muestra el Guid en vez de esconder la fila.
+        var ids = aprobaciones.Values
+            .Where(a => a is not null && Guid.TryParseExact(a.Solicitante, "N", out _))
+            .Select(a => Guid.ParseExact(a.Solicitante, "N"))
+            .Distinct()
+            .ToArray();
+
+        var nombres = ids.Length == 0
+            ? new Dictionary<Guid, string>()
+            : await _contexto.Usuario
+                .AsNoTracking()
+                .Where(u => ids.Contains(u.Id))
+                .ToDictionaryAsync(
+                    u => u.Id,
+                    u => string.IsNullOrWhiteSpace(u.NombreCompleto)
+                        ? u.Email ?? string.Empty
+                        : u.NombreCompleto,
+                    cancellationToken);
+
+        var recientes = filas.Select(n =>
+        {
+            var aprobacion = aprobaciones[n.Id];
+            var solicitante = aprobacion?.Solicitante ?? string.Empty;
+
+            if (Guid.TryParseExact(solicitante, "N", out var solicitanteId) &&
+                nombres.TryGetValue(solicitanteId, out var nombre) &&
+                !string.IsNullOrWhiteSpace(nombre))
+            {
+                solicitante = nombre;
+            }
+
+            return new NotificacionResumen(
+                n.Id,
+                porTipo.GetValueOrDefault(n.TipoId, string.Empty),
+                tipos.FirstOrDefault(t => t.Id == n.TipoId)?.Nombre ?? string.Empty,
+                n.Asunto ?? string.Empty,
+                n.Destinatario,
+                porEstado.GetValueOrDefault(n.EstadoId, string.Empty),
+                n.EnviadoUtc,
+                n.LeidoUtc,
+                n.Intentos,
+                n.Error,
+                aprobacion?.AccionCodigo ?? string.Empty,
+                aprobacion?.Registro ?? string.Empty,
+                solicitante,
+                aprobacion?.Token);
+        }).ToArray();
 
         return new BandejaNotificaciones(noLeidas, recientes);
     }
@@ -249,8 +313,22 @@ public sealed class NotificacionService : INotificacionService
     /// <inheritdoc />
     public async Task<bool> MarcarLeidaAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        var correo = await CorreoDelUsuarioActualAsync(cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(correo))
+        {
+            return false;
+        }
+
+        var destino = correo.ToUpperInvariant();
+
         var fila = await _contexto.NotificacionEnviada
-            .FirstOrDefaultAsync(n => n.Id == id && n.LeidoUtc == null, cancellationToken);
+            .FirstOrDefaultAsync(
+                n => n.Id == id &&
+                     n.LeidoUtc == null &&
+                     n.Destinatario != null &&
+                     n.Destinatario.ToUpper() == destino,
+                cancellationToken);
 
         if (fila is null)
         {
@@ -265,11 +343,23 @@ public sealed class NotificacionService : INotificacionService
     /// <inheritdoc />
     public async Task<int> MarcarTodasLeidasAsync(CancellationToken cancellationToken = default)
     {
+        var correo = await CorreoDelUsuarioActualAsync(cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(correo))
+        {
+            return 0;
+        }
+
+        var destino = correo.ToUpperInvariant();
         var enviadaId = await _catalogos.IdAsync<EstadoNotificacionCatalogo>("ENVIADA", cancellationToken);
         var ahora = Ahora();
 
+        // "Marcar todas" es la acción de la campana de este usuario, no de toda la bitácora.
         return await _contexto.NotificacionEnviada
-            .Where(n => n.EstadoId == enviadaId && n.LeidoUtc == null)
+            .Where(n => n.EstadoId == enviadaId &&
+                        n.LeidoUtc == null &&
+                        n.Destinatario != null &&
+                        n.Destinatario.ToUpper() == destino)
             .ExecuteUpdateAsync(
                 establecer => establecer.SetProperty(n => n.LeidoUtc, ahora),
                 cancellationToken);
@@ -309,6 +399,28 @@ public sealed class NotificacionService : INotificacionService
             await FallirAsync(auditoria, ex);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Correo del usuario autenticado, que es la clave de pertenencia de la bandeja. En los jobs
+    /// no hay usuario HTTP: devuelve <c>null</c> y la bandeja queda vacía, lo cual es correcto
+    /// porque un proceso en segundo plano no tiene campana que llenar.
+    /// </summary>
+    private async Task<string?> CorreoDelUsuarioActualAsync(CancellationToken cancellationToken)
+    {
+        var id = _contextoUsuario.UsuarioId;
+
+        if (id is null)
+        {
+            return null;
+        }
+
+        return (await _contexto.Usuario
+                    .AsNoTracking()
+                    .Where(u => u.Id == id.Value)
+                    .Select(u => u.Email)
+                    .FirstOrDefaultAsync(cancellationToken))
+               ?.Trim();
     }
 
     // ── SPs legacy: solo lectura ─────────────────────────────────────────────────────

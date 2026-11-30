@@ -24,6 +24,18 @@ public sealed class NotificacionResumenVista
     public DateTime? LeidoUtc { get; set; }
     public int Intentos { get; set; }
     public string? Error { get; set; }
+
+    /// <summary>Acción que corresponde a esta fila: APROBAR_PLANTILLA, AUTORIZAR_REQUISA, etc.</summary>
+    public string AccionCodigo { get; set; } = string.Empty;
+
+    /// <summary>Número de plantilla o de requisa al que se refiere la solicitud.</summary>
+    public string RegistroClave { get; set; } = string.Empty;
+
+    /// <summary>Correo de quien pidió la aprobación.</summary>
+    public string Solicitante { get; set; } = string.Empty;
+
+    /// <summary>Token de un solo uso, presente solo en la confirmación de una requisa.</summary>
+    public string? Token { get; set; }
 }
 
 /// <summary>Envelope mínimo de la API para la campana; el mensaje se muestra tal cual si falla.</summary>
