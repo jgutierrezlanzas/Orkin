@@ -21,7 +21,7 @@
     { "Nombre": "PDF.NOMBRE_ARCHIVO", "Descripcion": "Plantilla del nombre del PDF. {Numero} se reemplaza por el consecutivo oficial, que depende de D-17.", "Valor": "Cotizacion-{Numero}.pdf", "TipoDatoId": "TEXTO", "Grupo": "PDF", "Orden": 1, "EsSistema": true, "EsSecreto": false },
     { "Nombre": "PDF.PIE_LEGAL", "Descripcion": "Texto fijo del pie del PDF. Depende de D-08 y de D-16.", "Valor": null, "TipoDatoId": "TEXTO", "Grupo": "PDF", "Orden": 2, "EsSistema": true, "EsSecreto": false },
 
-    { "Nombre": "TIPO_CAMBIO.FUENTE_PREDETERMINADA", "Descripcion": "Codigo de dbo.FuenteTipoCambioCatalogo que se usa cuando el usuario no elige. Depende de D-06.", "Valor": null, "TipoDatoId": "TEXTO", "Grupo": "Tipo de cambio", "Orden": 1, "EsSistema": true, "EsSecreto": false },
+    { "Nombre": "TIPO_CAMBIO.FUENTE_PREDETERMINADA", "Descripcion": "Codigo de dbo.FuenteTipoCambioCatalogo que se usa cuando el usuario no elige. Unica fuente vigente: SOFTLAND.", "Valor": "SOFTLAND", "TipoDatoId": "TEXTO", "Grupo": "Tipo de cambio", "Orden": 1, "EsSistema": true, "EsSecreto": false },
 
     { "Nombre": "CORREO.REMITENTE", "Descripcion": "Direccion From. Depende de D-07, que es tambien la decision de que proveedor de correo se usa.", "Valor": null, "TipoDatoId": "TEXTO", "Grupo": "Correo", "Orden": 1, "EsSistema": true, "EsSecreto": false },
 
