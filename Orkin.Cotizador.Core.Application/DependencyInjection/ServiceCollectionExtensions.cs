@@ -43,6 +43,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<EjecutorSql>();
         services.AddScoped<ILectorSql>(proveedor => proveedor.GetRequiredService<EjecutorSql>());
         services.AddScoped<TipoCambioService>();
+
+        // El tipo de cambio se materializa automáticamente: primero en StartAsync (antes de
+        // abrir Kestrel, con el histórico completo) y luego cada hora. DbInitializer está
+        // registrado en Infrastructure, que la API registra antes que esta capa, así que las
+        // migraciones ya están aplicadas cuando esta vuelta corre.
+        services.AddHostedService<SincronizacionTipoCambioBackgroundService>();
+
         services.AddScoped<CatalogoErpService>();
         services.AddScoped<CotizacionService>();
         services.AddScoped<Plantillas.PlantillaService>();

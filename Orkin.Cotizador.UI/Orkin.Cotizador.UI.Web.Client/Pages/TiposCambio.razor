@@ -2,45 +2,43 @@
 @attribute [Authorize("CATALOGOS.VER")]
 @layout MainLayout
 @inject CatalogoService CatalogoService
-@inject AuthenticationStateProvider AuthStateProvider
 @inject ISnackbar Snackbar
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-6">
     <div class="d-flex justify-space-between align-center mb-4">
         <MudText Typo="Typo.h4" Color="Color.Primary">Tipos de cambio</MudText>
-        @if (_puedeEditar)
-        {
-            <div class="d-flex align-center gap-4">
-                <MudCheckBox @bind-Value="_incluirHistorico" Label="Incluir histórico completo" Color="Color.Primary" />
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_sincronizando"
-                           StartIcon="@Icons.Material.Filled.Sync" OnClick="Sincronizar">
-                    Sincronizar desde Softland
-                </MudButton>
-            </div>
-        }
     </div>
 
     <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4">
-        La tasa oficial (OFIC) se lee de Softland. El botón la materializa en la plataforma para que
-        la cotización pueda usarla. No se permite capturar ni editar valores a mano.
+        La tasa oficial (OFIC) se trae de Softland automáticamente al arrancar la API y cada hora.
+        No hay captura ni sincronización manual: lo que se muestra aquí es exactamente lo que usa
+        el cálculo de cotizaciones.
     </MudAlert>
 
-    <MudTable Items="_softland" Loading="_cargando" Hover="true" Dense="true" Breakpoint="Breakpoint.Sm">
+    @if (!_cargando && _tiposCambio.Count == 0)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4">
+            No hay tipos de cambio materializados. Revise que los scripts de
+            <c>scripts/sql/</c> estén aplicados en la base de plataforma y el log de la API.
+        </MudAlert>
+    }
+
+    <MudTable Items="_tiposCambio" Loading="_cargando" Hover="true" Dense="true" Breakpoint="Breakpoint.Sm">
         <HeaderContent>
             <MudTh>Fecha</MudTh>
             <MudTh>Valor (C$/US$)</MudTh>
-            <MudTh>Tipo</MudTh>
-            <MudTh>Descripción</MudTh>
-            <MudTh>Código Softland</MudTh>
-            <MudTh>Usuario</MudTh>
+            <MudTh>Fuente</MudTh>
+            <MudTh>Activo</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="Fecha">@context.Fecha.ToString("yyyy-MM-dd")</MudTd>
             <MudTd DataLabel="Valor">@context.Valor.ToString("N4")</MudTd>
-            <MudTd DataLabel="Tipo">@context.CodigoTipoCambio</MudTd>
-            <MudTd DataLabel="Descripción">@(context.DescripcionTipoCambio ?? "-")</MudTd>
-            <MudTd DataLabel="Código Softland">@(context.CodigoExterno ?? "-")</MudTd>
-            <MudTd DataLabel="Usuario">@(context.UsuarioSoftland ?? "-")</MudTd>
+            <MudTd DataLabel="Fuente">@(string.IsNullOrWhiteSpace(context.FuenteNombre) ? "Softland" : context.FuenteNombre)</MudTd>
+            <MudTd DataLabel="Activo">
+                <MudChip T="string" Size="Size.Small" Color="@(context.EsActivo ? Color.Success : Color.Default)">
+                    @(context.EsActivo ? "Sí" : "No")
+                </MudChip>
+            </MudTd>
         </RowTemplate>
         <PagerContent>
             <MudTablePager RowsPerPageString="Filas por página" />
@@ -49,53 +47,23 @@
 </MudContainer>
 
 @code {
-    private List<TipoCambioSoftlandModel> _softland = [];
+    private List<TipoCambioModel> _tiposCambio = [];
     private bool _cargando;
-    private bool _sincronizando;
-    private bool _puedeEditar;
-    private bool _incluirHistorico;
 
     protected override async Task OnInitializedAsync()
     {
         _cargando = true;
         try
         {
-            var estado = await AuthStateProvider.GetAuthenticationStateAsync();
-            _puedeEditar = estado.User.HasClaim("orkin:permiso", "CATALOGOS.EDITAR");
-            await CargarAsync();
+            _tiposCambio = await CatalogoService.ListarTiposCambioAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo cargar el catálogo: {ex.Message}", Severity.Error);
         }
         finally
         {
             _cargando = false;
-        }
-    }
-
-    private async Task CargarAsync()
-        => _softland = await CatalogoService.ListarTiposCambioSoftlandAsync();
-
-    private async Task Sincronizar()
-    {
-        _sincronizando = true;
-        try
-        {
-            var respuesta = await CatalogoService.SincronizarTiposCambioAsync(!_incluirHistorico);
-            if (respuesta?.Exito != true)
-            {
-                Snackbar.Add(respuesta?.Mensaje ?? "No se pudo sincronizar.", Severity.Error);
-                return;
-            }
-
-            var datos = respuesta.Datos;
-            Snackbar.Add(datos is null
-                ? "Sincronización completada."
-                : $"Sincronización completada: {datos.Insertados} nuevos, {datos.Actualizados} actualizados, {datos.Omitidos} sin cambios.",
-                Severity.Success);
-
-            await CargarAsync();
-        }
-        finally
-        {
-            _sincronizando = false;
         }
     }
 }

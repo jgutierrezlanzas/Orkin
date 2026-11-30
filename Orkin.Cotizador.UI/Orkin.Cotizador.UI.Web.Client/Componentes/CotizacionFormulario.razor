@@ -103,7 +103,8 @@
                ya la lleva", que era falso: el consecutivo (COT-2026-0004) lleva número y año,
                no el día. Y la API siempre aceptó cambiarla. Se avisa de que el tipo de cambio se
                recalcula a esa fecha, porque es la consecuencia real de moverla. *@
-            <MudDatePicker @bind-Date="_fecha" Label="Fecha" Variant="Variant.Outlined" Margin="Margin.Dense"
+            <MudDatePicker @bind-Date="_fecha" @bind-Date:after="CargarTipoCambioAsync"
+                           Label="Fecha" Variant="Variant.Outlined" Margin="Margin.Dense"
                            DateFormat="dd/MM/yyyy"
                            HelperText="@(Editando ? "Al moverla se recalcula el tipo de cambio a esa fecha." : null)" />
         </MudItem>
@@ -129,6 +130,13 @@
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined" Class="mt-2">
                     @AvisoTipoCambio
+                </MudAlert>
+            }
+            @if (_tipoCambioPendienteSincronizar)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined" Class="mt-2">
+                    Este valor viene directo de Softland; la sincronización automática todavía
+                    no se completó. Si persiste, revise los scripts SQL y el log de la API.
                 </MudAlert>
             }
         </MudItem>
@@ -433,6 +441,7 @@
     private DateTime? _fechaEstimada;
     private string? _direccionServicio;
     private TipoCambioModel? _tipoCambioVigente;
+    private bool _tipoCambioPendienteSincronizar;
 
     /// <summary>El tipo de cambio vigente en texto, para el campo de solo lectura.</summary>
     private string TextoTipoCambio =>
@@ -455,6 +464,8 @@
     /// <summary>Recarga el TC cuando cambia la fecha de la cotización.</summary>
     private async Task CargarTipoCambioAsync()
     {
+        _tipoCambioPendienteSincronizar = false;
+
         if (_fecha is null)
         {
             _tipoCambioVigente = null;
@@ -464,10 +475,19 @@
         try
         {
             _tipoCambioVigente = await CatalogoService.ObtenerTipoCambioVigenteAsync(Fecha);
+
+            if (_tipoCambioVigente is null)
+            {
+                // La tabla de la plataforma todavía no tiene filas: mostramos la tasa de Softland
+                // para que el campo no quede en blanco, con aviso de que falta sincronizar.
+                _tipoCambioVigente = await CatalogoService.ObtenerTipoCambioSoftlandVigenteAsync(Fecha);
+                _tipoCambioPendienteSincronizar = _tipoCambioVigente is not null;
+            }
         }
         catch
         {
             _tipoCambioVigente = null;
+            _tipoCambioPendienteSincronizar = false;
         }
     }
 

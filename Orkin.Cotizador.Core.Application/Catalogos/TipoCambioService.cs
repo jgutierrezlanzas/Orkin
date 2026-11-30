@@ -167,7 +167,7 @@ public sealed class TipoCambioService
         var tc = await ObtenerVigenteAsync(fecha, cancellationToken)
             ?? throw new CalculoInvalidoException(
                 $"No hay tipo de cambio registrado para calcular la cotización del {fecha:yyyy-MM-dd}. " +
-                "Sincronice el tipo de cambio desde Softland en Catálogos > Tipos de cambio.",
+                "La sincronización desde Softland es automática; verifique los scripts SQL y el log de la API.",
                 "TIPO_CAMBIO_NO_ENCONTRADO");
 
         return (tc.Id, tc.Valor, tc.Fecha);
