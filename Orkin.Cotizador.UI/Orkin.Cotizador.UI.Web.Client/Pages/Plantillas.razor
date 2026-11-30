@@ -23,6 +23,22 @@
         }
     </div>
 
+    @if (_registroFiltro is not null)
+    {
+        <MudPaper Class="pa-3 mb-4" Elevation="0" Outlined="true">
+            <div class="d-flex justify-space-between align-center flex-wrap gap-2">
+                <MudText Typo="Typo.body2">
+                    Mostrando solo la plantilla <strong>@_registroFiltro</strong> del aviso de aprobación.
+                    El resto de plantillas está oculto para que puedas revisar la solicitud.
+                </MudText>
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.Clear" OnClick="VerTodas">
+                    Ver todas
+                </MudButton>
+            </div>
+        </MudPaper>
+    }
+
     <MudPaper Class="pa-4 mb-4" Elevation="1" Outlined="true">
         <MudGrid Spacing="3">
             <MudItem xs="12" md="4">
@@ -49,7 +65,7 @@
                 <MudCheckBox @bind-Value="_soloActivas" Label="Solo activas" Color="Color.Primary" />
             </MudItem>
             <MudItem xs="12" md="1" Class="d-flex align-center justify-end">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="Cargar">Buscar</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="BuscarAsync">Buscar</MudButton>
             </MudItem>
         </MudGrid>
     </MudPaper>
@@ -153,6 +169,7 @@
     private bool _soloActivas = true;
     private bool _cargando;
     private long? _registroABrir;
+    private long? _registroFiltro;
     private bool _puedeEditar;
     private bool _puedeCopiar;
     private bool _puedeSolicitar;
@@ -172,6 +189,15 @@
         if (long.TryParse(registro, out var plantilla))
         {
             _registroABrir = plantilla;
+            _registroFiltro = plantilla;
+
+            // El aviso puede llegar con la plantilla pendiente, bloqueada o dada de baja. Quitar
+            // los filtros por defecto evita que el registro solicitado desaparezca de la grilla
+            // justo cuando se quiere revisar. El número se busca en el backend y se afina abajo.
+            _texto = plantilla.ToString();
+            _cliente = null;
+            _estado = null;
+            _soloActivas = false;
         }
         _puedeAprobar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.APROBAR");
         _puedeDesbloquear = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.DESBLOQUEAR");
@@ -213,7 +239,13 @@
         _cargando = true;
         try
         {
-            _plantillas = await ServicioPlantillas.ListarAsync(_texto, _cliente, _soloActivas, _estado);
+            var lista = await ServicioPlantillas.ListarAsync(_texto, _cliente, _soloActivas, _estado);
+
+            // El texto numérico ya filtra en el backend, pero un número también puede aparecer en
+            // una descripción. Al venir de un aviso queremos exactamente esa plantilla, no "parecidos".
+            _plantillas = _registroFiltro is null
+                ? lista
+                : lista.Where(p => p.Plantilla == _registroFiltro.Value).ToList();
         }
         catch (Exception ex)
         {
@@ -223,6 +255,27 @@
         {
             _cargando = false;
         }
+    }
+
+    /// <summary>Una búsqueda manual reemplaza el filtro del aviso; no debe quedar el cartel de "solo esta".</summary>
+    private async Task BuscarAsync()
+    {
+        _registroFiltro = null;
+        _registroABrir = null;
+        await Cargar();
+    }
+
+    private async Task VerTodas()
+    {
+        _registroFiltro = null;
+        _registroABrir = null;
+        _texto = null;
+        _cliente = null;
+        _estado = null;
+        _soloActivas = true;
+
+        Navigation.NavigateTo("/plantillas", forceLoad: false);
+        await Cargar();
     }
 
     private Task Nueva() => AbrirDialogo(new PlantillaModel(), esEdicion: false);
