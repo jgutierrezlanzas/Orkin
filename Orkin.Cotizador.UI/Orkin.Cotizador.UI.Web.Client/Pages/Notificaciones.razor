@@ -70,12 +70,24 @@
                             Aprobar plantilla
                         </MudButton>
                     }
+                    else if (_avisoAbierto.AccionCodigo == "APROBAR_PLANTILLA")
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">
+                            Sin permiso para aprobar
+                        </MudChip>
+                    }
                     @if (_avisoAbierto.AccionCodigo == "AUTORIZAR_REQUISA" && _puedeAutorizar)
                     {
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                    OnClick="@(() => AutorizarRequisaAsync(_avisoAbierto))">
                             Autorizar desbloqueo
                         </MudButton>
+                    }
+                    else if (_avisoAbierto.AccionCodigo == "AUTORIZAR_REQUISA")
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">
+                            Sin permiso para autorizar
+                        </MudChip>
                     }
                     @if (!string.IsNullOrWhiteSpace(_avisoAbierto.RegistroClave))
                     {
@@ -150,7 +162,8 @@
         <div class="d-flex justify-space-between align-center mb-2">
             <MudText Typo="Typo.subtitle2">Bandeja</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                Solo avisos enviados a tu correo; los fallidos quedan en la cola con su error.
+                Solicitudes de aprobación dirigidas a tu correo y avisos ya enviados. Las solicitudes
+                se muestran aunque el correo todavía no salga; los fallos conservan su error acá.
             </MudText>
         </div>
 
@@ -161,8 +174,10 @@
         else if (_filas.Count == 0)
         {
             <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                No hay notificaciones enviadas a tu correo. Recoja los avisos pendientes y
-                procese la cola para verlas acá.
+                No hay solicitudes ni avisos dirigidos a tu correo. Para ver una aprobación acá tu
+                usuario debe tener el permiso vigente (PLANTILLAS.APROBAR o REQUISAS.DESBLOQUEAR)
+                y correo cargado: la bandeja muestra solo lo que se envió a ese correo. Quien pide
+                la aprobación no aprueba su propio registro salvo que también sea aprobador.
             </MudText>
         }
         else
@@ -192,9 +207,25 @@
                                     {
                                         <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Filled">Nuevo</MudChip>
                                     }
+                                    @if (!string.IsNullOrWhiteSpace(aviso.Error))
+                                    {
+                                        <div>
+                                            <MudText Typo="Typo.caption" Color="Color.Error">
+                                                Error de envío: @aviso.Error
+                                            </MudText>
+                                        </div>
+                                    }
                                 </td>
                                 <td class="pa-2" style="border-bottom:1px solid #EEEEEE;">@aviso.Destinatario</td>
-                                <td class="pa-2" style="border-bottom:1px solid #EEEEEE;">@aviso.EstadoCodigo</td>
+                                <td class="pa-2" style="border-bottom:1px solid #EEEEEE;">
+                                    @aviso.EstadoCodigo
+                                    @if (aviso.Intentos > 0)
+                                    {
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                            @aviso.Intentos intento(s)
+                                        </MudText>
+                                    }
+                                </td>
                                 <td class="pa-2" style="border-bottom:1px solid #EEEEEE;white-space:nowrap;">
                                     @(aviso.EnviadoUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "—")
                                 </td>
@@ -215,12 +246,24 @@
                                             Aprobar
                                         </MudButton>
                                     }
+                                    else if (aviso.AccionCodigo == "APROBAR_PLANTILLA")
+                                    {
+                                        <MudTooltip Text="Su usuario no tiene el permiso vigente PLANTILLAS.APROBAR">
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Sin permiso para aprobar</MudChip>
+                                        </MudTooltip>
+                                    }
                                     @if (aviso.AccionCodigo == "AUTORIZAR_REQUISA" && _puedeAutorizar)
                                     {
                                         <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                                    OnClick="@(() => AutorizarRequisaAsync(aviso))">
                                             Autorizar
                                         </MudButton>
+                                    }
+                                    else if (aviso.AccionCodigo == "AUTORIZAR_REQUISA")
+                                    {
+                                        <MudTooltip Text="Su usuario no tiene el permiso vigente REQUISAS.DESBLOQUEAR">
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Sin permiso para autorizar</MudChip>
+                                        </MudTooltip>
                                     }
                                     @if (!string.IsNullOrWhiteSpace(aviso.Token))
                                     {

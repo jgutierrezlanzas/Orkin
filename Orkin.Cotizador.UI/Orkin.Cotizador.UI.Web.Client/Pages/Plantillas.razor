@@ -345,7 +345,9 @@
             if (respuesta?.Exito == true && respuesta.Datos?.Enviados > 0)
             {
                 Snackbar.Add(
-                    $"{respuesta.Datos.Enviados} aprobador(es) notificado(s) por correo y panel.",
+                    $"{respuesta.Datos.Enviados} solicitud(es) encolada(s) para aprobadores con permiso vigente. " +
+                    "El correo se envía cuando el job procesa la cola; mientras tanto la solicitud " +
+                    "ya se puede atender desde el panel de notificaciones del aprobador.",
                     Severity.Success);
             }
             else
