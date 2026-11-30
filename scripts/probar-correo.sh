@@ -146,6 +146,14 @@ else
   revisar "Usuario y Clave deben ir juntos, o ninguno de los dos"
 fi
 
+# El servidor SMTP suele exigir que el sobre use una dirección propiedad del usuario
+# autenticado. No se puede decidir por código sin conocer al proveedor (hay alias válidos),
+# pero sí vale la pena señalarlo: el error 5.7.1 "Sender address rejected: not owned by
+# user" se entiende mejor cuando De y Usuario se comparan antes del envío.
+if es_true "$HAB" && [ -n "$USR" ] && [ -n "$DE" ] && [ "${DE,,}" != "${USR,,}" ]; then
+  revisar "Correo__De difiere del usuario SMTP: el servidor puede rechazarlo con 5.7.1 (sender not owned). Use una dirección autorizada para ese usuario."
+fi
+
 entre "$INTERVALO" 5 3600 && correcto "Intervalo 5..3600" || revisar "Intervalo '$INTERVALO' fuera de 5..3600"
 entre "$LOTE" 1 500 && correcto "TamanoLote 1..500" || revisar "TamanoLote '$LOTE' fuera de 1..500"
 entre "$INTENTOS" 1 10 && correcto "MaximoIntentos 1..10" || revisar "MaximoIntentos '$INTENTOS' fuera de 1..10"

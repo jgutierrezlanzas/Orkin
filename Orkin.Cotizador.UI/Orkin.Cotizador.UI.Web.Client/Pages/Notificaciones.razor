@@ -72,9 +72,11 @@
                     }
                     else if (_avisoAbierto.AccionCodigo == "APROBAR_PLANTILLA")
                     {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">
-                            Sin permiso para aprobar
-                        </MudChip>
+                        <MudTooltip Text="Su sesión no trae PLANTILLAS.APROBAR. Si asignó el permiso después de entrar, cierre sesión y vuelva a iniciar.">
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">
+                                Sin permiso para aprobar
+                            </MudChip>
+                        </MudTooltip>
                     }
                     @if (_avisoAbierto.AccionCodigo == "AUTORIZAR_REQUISA" && _puedeAutorizar)
                     {
@@ -85,9 +87,11 @@
                     }
                     else if (_avisoAbierto.AccionCodigo == "AUTORIZAR_REQUISA")
                     {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">
-                            Sin permiso para autorizar
-                        </MudChip>
+                        <MudTooltip Text="Su sesión no trae REQUISAS.DESBLOQUEAR. Si asignó el permiso después de entrar, cierre sesión y vuelva a iniciar.">
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">
+                                Sin permiso para autorizar
+                            </MudChip>
+                        </MudTooltip>
                     }
                     @if (!string.IsNullOrWhiteSpace(_avisoAbierto.RegistroClave))
                     {
@@ -248,7 +252,7 @@
                                     }
                                     else if (aviso.AccionCodigo == "APROBAR_PLANTILLA")
                                     {
-                                        <MudTooltip Text="Su usuario no tiene el permiso vigente PLANTILLAS.APROBAR">
+                                        <MudTooltip Text="Su sesión no trae PLANTILLAS.APROBAR. Si asignó el permiso después de entrar, cierre sesión y vuelva a iniciar.">
                                             <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Sin permiso para aprobar</MudChip>
                                         </MudTooltip>
                                     }
@@ -261,7 +265,7 @@
                                     }
                                     else if (aviso.AccionCodigo == "AUTORIZAR_REQUISA")
                                     {
-                                        <MudTooltip Text="Su usuario no tiene el permiso vigente REQUISAS.DESBLOQUEAR">
+                                        <MudTooltip Text="Su sesión no trae REQUISAS.DESBLOQUEAR. Si asignó el permiso después de entrar, cierre sesión y vuelva a iniciar.">
                                             <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Sin permiso para autorizar</MudChip>
                                         </MudTooltip>
                                     }
