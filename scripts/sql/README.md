@@ -16,21 +16,28 @@ contra `FUMIPLAGA`: el usuario del ERP es de solo lectura.
 No hay migración de EF para esto: la API **no crea** la vista ni el SP. Si
 faltan, los endpoints responden un error accionable, no un 500 opaco.
 
-## Primera corrida
+## Carga automática
+
+Executar los dos scripts es la **única** intervención manual, y es un paso de
+despliegue, no de uso. La API corre `SINCO_SINCRONIZAR_TIPO_CAMBIO` sola:
+
+- Al arrancar, **antes de abrir Kestrel**, con `@SoloUltimo = 0` (histórico
+  completo, necesario para la regla H-01). El SP es idempotente: lo que no
+  cambió se cuenta en `Omitidos` y no se reescribe.
+- Después, cada hora con `@SoloUltimo = 1` (último registrado). El intervalo
+  se puede ajustar con `TipoCambio__IntervaloMinutos` (1–1440, default 60)
+  sin recompilar.
+
+No hay botón de "Sincronizar" en la UI ni tarea que quien cotiza deba hacer.
+Si faltan la vista o el SP, el job registra una advertencia y sigue intentando;
+la API no cae y el formulario muestra la tasa leyendo la vista directamente.
+
+Si se quiere verificar a mano, el resultado esperado con los datos actuales de
+`FUMIPLAGA_TST` es `UltimaFecha = 2026-09-01`, `UltimoValor = 36.624300`:
 
 ```sql
--- Cargar el histórico completo: el motor necesita valor para fechas anteriores.
 EXEC dbo.SINCO_SINCRONIZAR_TIPO_CAMBIO @SoloUltimo = 0;
 ```
-
-Corridas posteriores (la regla acordada es "el último registrado"):
-
-```sql
-EXEC dbo.SINCO_SINCRONIZAR_TIPO_CAMBIO @SoloUltimo = 1;
-```
-
-Resultado esperado con los datos actuales de `FUMIPLAGA_TST`:
-`UltimaFecha = 2026-09-01`, `UltimoValor = 36.624300`.
 
 ## Contrato que consume la API
 
@@ -46,10 +53,11 @@ credenciales nuevas y sin tocar `int.ErpConexion.ContrasenaCifrada`.
 
 Endpoints de la API:
 
-- `GET /api/catalogos/tipos-cambio/softland` → filas de la vista.
-- `POST /api/catalogos/tipos-cambio/sincronizar?soloUltimo=true` → SP
-  (`CATALOGOS.EDITAR`). Usar `soloUltimo=false` solo para la carga inicial del
-  histórico.
+- `GET /api/catalogos/tipos-cambio/softland` → filas de la vista (diagnóstico;
+  la UI de cotización la usa solo como respaldo).
+- `POST /api/catalogos/tipos-cambio/sincronizar?soloUltimo=true` → fuerza una
+  corrida del SP (`CATALOGOS.EDITAR`). Es un herramienta de diagnóstico, no un
+  paso del flujo normal: el job ya lo hace automáticamente.
 
 Si la vista o el SP no existen, responden `503 SINCRONIZACION_NO_DISPONIBLE`
 con el mensaje de qué scripts ejecutar. El alta y la edición manual
