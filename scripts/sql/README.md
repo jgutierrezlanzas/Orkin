@@ -79,6 +79,15 @@ GRANT SELECT ON [FMP].[TIPO_CAMBIO_HIST] TO [<login_de_la_api>];
 GRANT SELECT ON [FMP].[TIPO_CAMBIO] TO [<login_de_la_api>];
 ```
 
+## Corrección puntual del administrador inicial
+
+`99-corregir-correo-admin-inicial.sql` no forma parte del despliegue de tipo de
+cambio: se ejecuta una sola vez si el administrador se creó con `ADMIN_EMAIL`
+mal escrito. Corrige `seg.Usuario.UserName`/`Email` (y sus normalizados) y
+reescribe el destinatario de las notificaciones aún `PENDIENTE` dirigidas al
+correo equivocado. Después hay que cerrar sesión y volver a entrar con el correo
+corregido, porque los permisos viajan en el JWT emitido al login.
+
 Sin ese grant la vista se crea bien, pero la API recibe
 `The SELECT permission was denied on the object 'TIPO_CAMBIO_HIST'` al consultarla.
 
