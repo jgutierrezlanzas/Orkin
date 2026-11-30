@@ -138,29 +138,40 @@ BEGIN
                    ROW_NUMBER() OVER (ORDER BY n.Fecha DESC) AS OrdenFecha
             FROM Normalizado AS n
         )
-        SELECT Fecha, Valor, CodigoExterno, HashContenido
+        ,ConEstado AS
+        (
+            -- Cambio = 1 significa que hay que insertar o reescribir la fila.
+            SELECT
+                n.Fecha,
+                n.Valor,
+                n.CodigoExterno,
+                n.HashContenido,
+                CASE WHEN tc.Id IS NULL
+                       OR tc.HashContenido IS NULL
+                       OR tc.HashContenido <> n.HashContenido
+                       OR tc.IsActive = 0
+                     THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS Cambio,
+                n.OrdenFecha
+            FROM Numerado AS n
+            LEFT JOIN dbo.TipoCambio AS tc
+              ON tc.Fecha = n.Fecha
+             AND tc.Fuente = @FuenteId
+        )
+        SELECT Fecha, Valor, CodigoExterno, HashContenido, Cambio
           INTO #LoteTipoCambio
-          FROM Numerado
+          FROM ConEstado
          WHERE @SoloUltimo = 0
             OR OrdenFecha = 1;
 
-        SELECT @Omitidos = COUNT(*)
-          FROM #LoteTipoCambio AS l
-          JOIN dbo.TipoCambio AS tc
-            ON tc.Fecha = l.Fecha
-           AND tc.Fuente = @FuenteId
-           AND tc.IsActive = 1
-         WHERE tc.HashContenido = l.HashContenido;
+        SELECT @Omitidos = COUNT(*) FROM #LoteTipoCambio WHERE Cambio = 0;
 
-        -- La unicidad es (Fecha, Fuente); la columna se llama Fuente en la BD.
+        -- Una sola rama WHEN MATCHED: SQL Server no permite dos UPDATE en un MERGE
+        -- (error 10714). Las filas sin cambios quedan fuera de esa rama.
         MERGE dbo.TipoCambio AS destino
         USING #LoteTipoCambio AS origen
            ON destino.Fecha = origen.Fecha
           AND destino.Fuente = @FuenteId
-        WHEN MATCHED AND
-             (destino.HashContenido IS NULL
-              OR destino.HashContenido <> origen.HashContenido
-              OR destino.IsActive = 0)
+        WHEN MATCHED AND origen.Cambio = 1
         THEN UPDATE SET
              Valor = origen.Valor,
              HashContenido = origen.HashContenido,
@@ -171,10 +182,6 @@ BEGIN
              UltimaSyncUtc = SYSUTCDATETIME(),
              UpdatedAt = SYSUTCDATETIME(),
              UpdatedBy = NULL
-        WHEN MATCHED
-        THEN UPDATE SET
-             IsActive = 1,
-             UltimaSyncUtc = SYSUTCDATETIME()
         WHEN NOT MATCHED BY TARGET
         THEN INSERT (Fecha, Valor, Fuente, OrigenDatoId, ErpConexionId,
                      CodigoExterno, HashContenido, UltimaSyncUtc,
@@ -196,16 +203,25 @@ BEGIN
         THROW;
     END CATCH;
 
+    -- Siempre devuelve una fila, aunque la tabla estuviera vacia: la API lee
+    -- los cuatro contadores incluso cuando no hubo datos que sincronizar.
+    DECLARE @UltimaFecha date;
+    DECLARE @UltimoValor decimal(18,6);
+
     SELECT TOP (1)
-        @Insertados AS Insertados,
-        @Actualizados AS Actualizados,
-        @Omitidos AS Omitidos,
-        tc.Fecha AS UltimaFecha,
-        tc.Valor AS UltimoValor
+        @UltimaFecha = tc.Fecha,
+        @UltimoValor = tc.Valor
     FROM dbo.TipoCambio AS tc
     WHERE tc.Fuente = @FuenteId
       AND tc.IsActive = 1
     ORDER BY tc.Fecha DESC;
+
+    SELECT
+        @Insertados AS Insertados,
+        @Actualizados AS Actualizados,
+        @Omitidos AS Omitidos,
+        @UltimaFecha AS UltimaFecha,
+        @UltimoValor AS UltimoValor;
 END;
 GO
 
