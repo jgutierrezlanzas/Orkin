@@ -1,0 +1,163 @@
+@* Captura de una línea de producto de plantilla. Se abre desde la tabla de Productos del
+   editor de plantillas: la tabla solo lee y este modal es el único lugar que escribe. *@
+<MudDialog>
+    <DialogContent>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="6">
+                <SelectorLegible TItem="OpcionErpModel" TValue="string"
+                                 Items="Opciones.Articulos" ValorDe="a => a.Codigo" TextoDe="Mostrar"
+                                 Value="@(Modelo.CodigoArticulo ?? string.Empty)"
+                                 ValueChanged="@((string? v) => AlCambiarProducto(v))"
+                                 TextoValorActual="@Actual(Modelo.CodigoArticulo, Opciones.Articulos)"
+                                 Label="Artículo (código ERP)" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="Modelo.DescripArticulo" Label="Descripción del artículo"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudNumericField Value="Modelo.Cantidad"
+                                 ValueChanged="@((decimal? v) => { Modelo.Cantidad = v; Recalcular(); })"
+                                 Label="Cantidad" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                @* UMEDIDA se conserva tal como viene del ERP (UNIDAD_VENTA), sin normalizar. *@
+                <SelectorLegible TItem="OpcionErpModel" TValue="string"
+                                 Items="Opciones.Unidades" ValorDe="u => u.Codigo" TextoDe="u => u.Descripcion"
+                                 Value="@(Modelo.Umedida ?? string.Empty)"
+                                 ValueChanged="@(v => Modelo.Umedida = v)"
+                                 TextoValorActual="@(string.IsNullOrWhiteSpace(Modelo.Umedida) ? string.Empty : $"Unidad ERP: {Modelo.Umedida}")"
+                                 Label="Unidad" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudNumericField @bind-Value="Modelo.Area" Label="Área"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="Modelo.Concentracion" Label="Concentración"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <SelectorLegible TItem="OpcionErpModel" TValue="string"
+                                 Items="Opciones.Plagas" ValorDe="o => o.Codigo" TextoDe="Mostrar"
+                                 Value="@(Modelo.TipoPlaga ?? string.Empty)"
+                                 ValueChanged="@(v => Modelo.TipoPlaga = v)"
+                                 TextoValorActual="@Actual(Modelo.TipoPlaga, Opciones.Plagas)"
+                                 Label="Tipo de plaga" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <SelectorLegible TItem="OpcionErpModel" TValue="string"
+                                 Items="Opciones.Ubicaciones" ValorDe="o => o.Codigo" TextoDe="Mostrar"
+                                 Value="@(Modelo.LugarTratar ?? string.Empty)"
+                                 ValueChanged="@(v => Modelo.LugarTratar = v)"
+                                 TextoValorActual="@Actual(Modelo.LugarTratar, Opciones.Ubicaciones)"
+                                 Label="Lugar a tratar" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <SelectorLegible TItem="OpcionErpModel" TValue="string"
+                                 Items="Opciones.Dosificaciones" ValorDe="o => o.Codigo" TextoDe="Mostrar"
+                                 Value="@(Modelo.CodigoDosificacion ?? string.Empty)"
+                                 ValueChanged="@(v => Modelo.CodigoDosificacion = v)"
+                                 TextoValorActual="@Actual(Modelo.CodigoDosificacion, Opciones.Dosificaciones)"
+                                 Label="Dosificación" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <SelectorLegible TItem="OpcionErpModel" TValue="string"
+                                 Items="Opciones.Metodos" ValorDe="o => o.Codigo" TextoDe="Mostrar"
+                                 Value="@(Modelo.MetodoAplicacion ?? string.Empty)"
+                                 ValueChanged="@(v => Modelo.MetodoAplicacion = v)"
+                                 TextoValorActual="@Actual(Modelo.MetodoAplicacion, Opciones.Metodos)"
+                                 Label="Método de aplicación" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudNumericField Value="Modelo.CostoUnitario"
+                                 ValueChanged="@((decimal? v) => { Modelo.CostoUnitario = v; Recalcular(); })"
+                                 Label="Costo unitario" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudNumericField @bind-Value="Modelo.MaximoPermitido" Label="Máximo permitido"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudTextField Value="@CostoTotalTexto" Label="Costo total"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="Cancelar">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Aceptar">
+            @(EsEdicion ? "Guardar cambios" : "Agregar producto")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialogo { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public PlantillaDetalleModel Modelo { get; set; } = new();
+
+    [Parameter, EditorRequired]
+    public OpcionesErpModel Opciones { get; set; } = new();
+
+    [Parameter]
+    public bool EsEdicion { get; set; }
+
+    private string CostoTotalTexto => Modelo.CostoTotal?.ToString("N2") ?? "-";
+
+    /// <summary>La descripción primero y el código entre paréntesis, igual que en el editor.</summary>
+    private static string Mostrar(OpcionErpModel opcion)
+    {
+        var datos = new List<string> { opcion.Codigo };
+        if (!string.IsNullOrWhiteSpace(opcion.Detalle))
+        {
+            datos.Add(opcion.Detalle.Trim());
+        }
+        if (!string.IsNullOrWhiteSpace(opcion.UnidadMedida))
+        {
+            datos.Add(opcion.UnidadMedida.Trim());
+        }
+        return $"{opcion.Descripcion} ({string.Join(" · ", datos)})";
+    }
+
+    /// <summary>Código heredado que ya no está en la vista activa: se muestra etiquetado.</summary>
+    private static string Actual(string? codigo, IReadOnlyList<OpcionErpModel> opciones)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            return string.Empty;
+        }
+
+        var texto = codigo.Trim();
+        var opcion = opciones.FirstOrDefault(o =>
+            string.Equals(o.Codigo, texto, StringComparison.OrdinalIgnoreCase));
+        return opcion is null ? $"Código heredado: {texto}" : Mostrar(opcion);
+    }
+
+    /// <summary>vvArticulos es la única fuente de descripción, unidad y costo (H-04/D-24).</summary>
+    private void AlCambiarProducto(string? codigo)
+    {
+        Modelo.CodigoArticulo = codigo;
+        var articulo = Opciones.Articulos.FirstOrDefault(a =>
+            string.Equals(a.Codigo, codigo, StringComparison.OrdinalIgnoreCase));
+        if (articulo is null)
+        {
+            return;
+        }
+
+        Modelo.DescripArticulo = articulo.Descripcion;
+        Modelo.Umedida = articulo.UnidadMedida;
+        Modelo.CostoUnitario = articulo.Costo;
+        Recalcular();
+    }
+
+    /// <summary>COSTO_TOTAL se calcula igual que en el WinForms: CANTIDAD × COSTO_UNITARIO.</summary>
+    private void Recalcular()
+        => Modelo.CostoTotal = (Modelo.Cantidad ?? 0) * (Modelo.CostoUnitario ?? 0);
+
+    private void Aceptar() => Dialogo.Close(DialogResult.Ok(Modelo));
+
+    private void Cancelar() => Dialogo.Cancel();
+}

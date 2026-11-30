@@ -1,0 +1,70 @@
+@* Captura de una línea de equipo de plantilla. Se abre desde la tabla de Equipos. *@
+<MudDialog>
+    <DialogContent>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="8">
+                <SelectorLegible TItem="OpcionErpModel" TValue="string"
+                                 Items="Opciones.Equipos" ValorDe="o => o.Codigo" TextoDe="Mostrar"
+                                 Value="@(Modelo.CodigoEquipo ?? string.Empty)"
+                                 ValueChanged="@(v => Modelo.CodigoEquipo = v)"
+                                 TextoValorActual="@Actual(Modelo.CodigoEquipo, Opciones.Equipos)"
+                                 Label="Equipo" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                @* El legacy guarda UTILIZADO como SI/NO, no como bool. *@
+                <MudSelect T="string?" @bind-Value="Modelo.Utilizado" Label="Utilizado"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelectItem T="string?" Value="@("SI")">SI</MudSelectItem>
+                    <MudSelectItem T="string?" Value="@("NO")">NO</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="Cancelar">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Aceptar">
+            @(EsEdicion ? "Guardar cambios" : "Agregar equipo")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialogo { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public PlantillaEquipoModel Modelo { get; set; } = new();
+
+    [Parameter, EditorRequired]
+    public OpcionesErpModel Opciones { get; set; } = new();
+
+    [Parameter]
+    public bool EsEdicion { get; set; }
+
+    private static string Mostrar(OpcionErpModel opcion)
+    {
+        var datos = new List<string> { opcion.Codigo };
+        if (!string.IsNullOrWhiteSpace(opcion.Detalle))
+        {
+            datos.Add(opcion.Detalle.Trim());
+        }
+        return $"{opcion.Descripcion} ({string.Join(" · ", datos)})";
+    }
+
+    private static string Actual(string? codigo, IReadOnlyList<OpcionErpModel> opciones)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            return string.Empty;
+        }
+
+        var texto = codigo.Trim();
+        var opcion = opciones.FirstOrDefault(o =>
+            string.Equals(o.Codigo, texto, StringComparison.OrdinalIgnoreCase));
+        return opcion is null ? $"Código heredado: {texto}" : Mostrar(opcion);
+    }
+
+    private void Aceptar() => Dialogo.Close(DialogResult.Ok(Modelo));
+
+    private void Cancelar() => Dialogo.Cancel();
+}

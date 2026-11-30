@@ -1,0 +1,71 @@
+@* Captura de una línea de servicio de plantilla. Se abre desde la tabla de Servicios. *@
+<MudDialog>
+    <DialogContent>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="6">
+                <MudSelect T="string" @bind-Value="Modelo.CodigoServicio" Label="Tipo de servicio"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true">
+                    @foreach (var servicio in Opciones.TiposServicio)
+                    {
+                        <MudSelectItem T="string" Value="@servicio.Codigo">@Mostrar(servicio)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <SelectorLegible TItem="OpcionErpModel" TValue="string"
+                                 Items="Opciones.Frecuencias" ValorDe="o => o.Codigo" TextoDe="Mostrar"
+                                 Value="@(Modelo.CodigoFrecuencia ?? string.Empty)"
+                                 ValueChanged="@(v => Modelo.CodigoFrecuencia = v)"
+                                 TextoValorActual="@Actual(Modelo.CodigoFrecuencia, Opciones.Frecuencias)"
+                                 Label="Frecuencia" Clearable="true" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="Cancelar">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Aceptar">
+            @(EsEdicion ? "Guardar cambios" : "Agregar servicio")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialogo { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public PlantillaServicioModel Modelo { get; set; } = new();
+
+    [Parameter, EditorRequired]
+    public OpcionesErpModel Opciones { get; set; } = new();
+
+    [Parameter]
+    public bool EsEdicion { get; set; }
+
+    private static string Mostrar(OpcionErpModel opcion)
+    {
+        var datos = new List<string> { opcion.Codigo };
+        if (!string.IsNullOrWhiteSpace(opcion.Detalle))
+        {
+            datos.Add(opcion.Detalle.Trim());
+        }
+        return $"{opcion.Descripcion} ({string.Join(" · ", datos)})";
+    }
+
+    private static string Actual(string? codigo, IReadOnlyList<OpcionErpModel> opciones)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            return string.Empty;
+        }
+
+        var texto = codigo.Trim();
+        var opcion = opciones.FirstOrDefault(o =>
+            string.Equals(o.Codigo, texto, StringComparison.OrdinalIgnoreCase));
+        return opcion is null ? $"Código heredado: {texto}" : Mostrar(opcion);
+    }
+
+    private void Aceptar() => Dialogo.Close(DialogResult.Ok(Modelo));
+
+    private void Cancelar() => Dialogo.Cancel();
+}

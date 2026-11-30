@@ -1,7 +1,9 @@
 @* Alta y edición de plantilla de orden de trabajo sobre las tablas legacy existentes (D-22).
    Los códigos del ERP (locación, vehículo, plaga, ubicación, dosificación, método, frecuencia y
    equipo) se eligen de un combo legible leído desde las vistas vv* por la API de catálogos (D-20/D-21):
-   se guarda el código, se muestra su descripción. Ningún catálogo se copia ni se crea (D-22). *@
+   se guarda el código, se muestra su descripción. Ningún catálogo se copia ni se crea (D-22).
+   Las líneas se muestran en tabla y se capturan en su propio modal: apilar tarjetas con todos los
+   campos a la vez hacía ilegible la pantalla y era fácil perder una línea entre tanto grid. *@
 <MudDialog>
     <DialogContent>
         <MudGrid Spacing="2">
@@ -72,93 +74,37 @@
             <MudTabPanel Text="Productos" Icon="@Icons.Material.Filled.Inventory">
                 <div class="d-flex justify-end pa-2">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                               StartIcon="@Icons.Material.Filled.Add" OnClick="AgregarDetalle">Agregar producto</MudButton>
+                               StartIcon="@Icons.Material.Filled.Add" OnClick="AgregarProducto">Agregar producto</MudButton>
                 </div>
-                @foreach (var linea in Modelo.Detalles.OrderBy(d => d.Consecutivo))
-                {
-                    <MudPaper Class="pa-3 mb-3" Elevation="1" Outlined="true">
-                        <div class="d-flex justify-space-between align-center mb-2">
-                            <MudText Typo="Typo.subtitle2">Línea @linea.Consecutivo</MudText>
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                           OnClick="@(() => Modelo.Detalles.Remove(linea))" aria-label="Quitar línea" />
-                        </div>
-                        <MudGrid Spacing="2">
-                            <MudItem xs="12" md="4">
-                                <MudSelect T="string?" Value="linea.CodigoArticulo" ValueChanged="@((string? v) => AlCambiarProducto(linea, v))"
-                                           Label="Artículo (código ERP)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true">
-                                    @foreach (var articulo in _opciones.Articulos)
-                                    {
-                                        <MudSelectItem T="string?" Value="@articulo.Codigo">@TextoOpcion(articulo)</MudSelectItem>
-                                    }
-                                </MudSelect>
-                            </MudItem>
-                            <MudItem xs="12" md="4">
-                                <MudTextField @bind-Value="linea.DescripArticulo" Label="Descripción del artículo" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                            </MudItem>
-                            <MudItem xs="12" md="2">
-                                <MudNumericField Value="linea.Cantidad" ValueChanged="@((decimal? v) => { linea.Cantidad = v; Recalcular(linea); })"
-                                                 Label="Cantidad" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
-                            </MudItem>
-                            <MudItem xs="12" md="2">
-                                @* UMEDIDA se conserva tal como viene del ERP (UNIDAD_VENTA), sin normalizar. *@
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Unidades" ValorDe="u => u.Codigo" TextoDe="u => u.Descripcion"
-                                                 Value="@(linea.Umedida ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.Umedida = v)"
-                                                 TextoValorActual="@(string.IsNullOrWhiteSpace(linea.Umedida) ? string.Empty : $"Unidad ERP: {linea.Umedida}")"
-                                                 Label="Unidad" Clearable="true" />
-                            </MudItem>
-                            <MudItem xs="12" md="3">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Plagas" ValorDe="o => o.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.TipoPlaga ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.TipoPlaga = v)"
-                                                 TextoValorActual="@TextoActual(linea.TipoPlaga, _opciones.Plagas)"
-                                                 Label="Tipo de plaga" Clearable="true" />
-                            </MudItem>
-                            <MudItem xs="12" md="3">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Ubicaciones" ValorDe="o => o.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.LugarTratar ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.LugarTratar = v)"
-                                                 TextoValorActual="@TextoActual(linea.LugarTratar, _opciones.Ubicaciones)"
-                                                 Label="Lugar a tratar" Clearable="true" />
-                            </MudItem>
-                            <MudItem xs="12" md="2">
-                                <MudNumericField @bind-Value="linea.Area" Label="Área" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
-                            </MudItem>
-                            <MudItem xs="12" md="2">
-                                <MudTextField @bind-Value="linea.Concentracion" Label="Concentración" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                            </MudItem>
-                            <MudItem xs="12" md="2">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Dosificaciones" ValorDe="o => o.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.CodigoDosificacion ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.CodigoDosificacion = v)"
-                                                 TextoValorActual="@TextoActual(linea.CodigoDosificacion, _opciones.Dosificaciones)"
-                                                 Label="Dosificación" Clearable="true" />
-                            </MudItem>
-                            <MudItem xs="12" md="3">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Metodos" ValorDe="o => o.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.MetodoAplicacion ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.MetodoAplicacion = v)"
-                                                 TextoValorActual="@TextoActual(linea.MetodoAplicacion, _opciones.Metodos)"
-                                                 Label="Método de aplicación" Clearable="true" />
-                            </MudItem>
-                            <MudItem xs="12" md="2">
-                                <MudNumericField Value="linea.CostoUnitario" ValueChanged="@((decimal? v) => { linea.CostoUnitario = v; Recalcular(linea); })"
-                                                 Label="Costo unit." Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
-                            </MudItem>
-                            <MudItem xs="12" md="2">
-                                <MudNumericField @bind-Value="linea.CostoTotal" Label="Costo total" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
-                            </MudItem>
-                            <MudItem xs="12" md="2">
-                                <MudNumericField @bind-Value="linea.MaximoPermitido" Label="Máximo permitido" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
-                            </MudItem>
-                        </MudGrid>
-                    </MudPaper>
-                }
+                <MudTable Items="Modelo.Detalles" Hover="true" Dense="true" Outlined="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+                    <HeaderContent>
+                        <MudTh>Línea</MudTh>
+                        <MudTh>Artículo</MudTh>
+                        <MudTh>Descripción</MudTh>
+                        <MudTh>Cantidad</MudTh>
+                        <MudTh>Unidad</MudTh>
+                        <MudTh>Costo unit.</MudTh>
+                        <MudTh>Costo total</MudTh>
+                        <MudTh>Acciones</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Línea">@context.Consecutivo</MudTd>
+                        <MudTd DataLabel="Artículo">@(context.CodigoArticulo ?? "-")</MudTd>
+                        <MudTd DataLabel="Descripción">@(context.DescripArticulo ?? "-")</MudTd>
+                        <MudTd DataLabel="Cantidad">@(context.Cantidad?.ToString("N0") ?? "-")</MudTd>
+                        <MudTd DataLabel="Unidad">@(context.Umedida ?? "-")</MudTd>
+                        <MudTd DataLabel="Costo unit.">@(context.CostoUnitario?.ToString("N4") ?? "-")</MudTd>
+                        <MudTd DataLabel="Costo total">@(context.CostoTotal?.ToString("N2") ?? "-")</MudTd>
+                        <MudTd DataLabel="Acciones">
+                            <div class="d-flex flex-nowrap gap-1">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
+                                               OnClick="@(() => EditarProducto(context))" aria-label="Editar producto" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                               OnClick="@(() => QuitarProducto(context))" aria-label="Quitar producto" />
+                            </div>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
                 @if (Modelo.Detalles.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Class="mud-text-secondary pa-4">Sin productos. La plantilla requiere al menos uno.</MudText>
@@ -170,33 +116,27 @@
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                StartIcon="@Icons.Material.Filled.Add" OnClick="AgregarServicio">Agregar servicio</MudButton>
                 </div>
-                @foreach (var linea in Modelo.Servicios.OrderBy(s => s.Consecutivo))
-                {
-                    <MudPaper Class="pa-3 mb-3" Elevation="1" Outlined="true">
-                        <MudGrid Spacing="2">
-                            <MudItem xs="12" md="1">
+                <MudTable Items="Modelo.Servicios" Hover="true" Dense="true" Outlined="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+                    <HeaderContent>
+                        <MudTh>Línea</MudTh>
+                        <MudTh>Tipo de servicio</MudTh>
+                        <MudTh>Frecuencia</MudTh>
+                        <MudTh>Acciones</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Línea">@context.Consecutivo</MudTd>
+                        <MudTd DataLabel="Tipo de servicio">@TextoActual(context.CodigoServicio, _opciones.TiposServicio)</MudTd>
+                        <MudTd DataLabel="Frecuencia">@TextoActual(context.CodigoFrecuencia, _opciones.Frecuencias)</MudTd>
+                        <MudTd DataLabel="Acciones">
+                            <div class="d-flex flex-nowrap gap-1">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
+                                               OnClick="@(() => EditarServicio(context))" aria-label="Editar servicio" />
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                               OnClick="@(() => Modelo.Servicios.Remove(linea))" aria-label="Quitar servicio" />
-                            </MudItem>
-                            <MudItem xs="12" md="5">
-                                <MudSelect T="string" @bind-Value="linea.CodigoServicio" Label="Tipo de servicio" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true">
-                                    @foreach (var servicio in _opciones.TiposServicio)
-                                    {
-                                        <MudSelectItem T="string" Value="@servicio.Codigo">@TextoOpcion(servicio)</MudSelectItem>
-                                    }
-                                </MudSelect>
-                            </MudItem>
-                            <MudItem xs="12" md="4">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Frecuencias" ValorDe="o => o.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.CodigoFrecuencia ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.CodigoFrecuencia = v)"
-                                                 TextoValorActual="@TextoActual(linea.CodigoFrecuencia, _opciones.Frecuencias)"
-                                                 Label="Frecuencia" Clearable="true" />
-                            </MudItem>
-                        </MudGrid>
-                    </MudPaper>
-                }
+                                               OnClick="@(() => QuitarServicio(context))" aria-label="Quitar servicio" />
+                            </div>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
                 @if (Modelo.Servicios.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Class="mud-text-secondary pa-4">Sin servicios. La plantilla requiere al menos uno.</MudText>
@@ -208,32 +148,27 @@
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                StartIcon="@Icons.Material.Filled.Add" OnClick="AgregarEquipo">Agregar equipo</MudButton>
                 </div>
-                @foreach (var linea in Modelo.Equipos.OrderBy(e => e.Consecutivo))
-                {
-                    <MudPaper Class="pa-3 mb-3" Elevation="1" Outlined="true">
-                        <MudGrid Spacing="2">
-                            <MudItem xs="12" md="1">
+                <MudTable Items="Modelo.Equipos" Hover="true" Dense="true" Outlined="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+                    <HeaderContent>
+                        <MudTh>Línea</MudTh>
+                        <MudTh>Equipo</MudTh>
+                        <MudTh>Utilizado</MudTh>
+                        <MudTh>Acciones</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Línea">@context.Consecutivo</MudTd>
+                        <MudTd DataLabel="Equipo">@TextoActual(context.CodigoEquipo, _opciones.Equipos)</MudTd>
+                        <MudTd DataLabel="Utilizado">@(context.Utilizado ?? "-")</MudTd>
+                        <MudTd DataLabel="Acciones">
+                            <div class="d-flex flex-nowrap gap-1">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
+                                               OnClick="@(() => EditarEquipo(context))" aria-label="Editar equipo" />
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                               OnClick="@(() => Modelo.Equipos.Remove(linea))" aria-label="Quitar equipo" />
-                            </MudItem>
-                            <MudItem xs="12" md="5">
-                                <SelectorLegible TItem="OpcionErpModel" TValue="string"
-                                                 Items="_opciones.Equipos" ValorDe="o => o.Codigo" TextoDe="TextoOpcion"
-                                                 Value="@(linea.CodigoEquipo ?? string.Empty)"
-                                                 ValueChanged="@(v => linea.CodigoEquipo = v)"
-                                                 TextoValorActual="@TextoActual(linea.CodigoEquipo, _opciones.Equipos)"
-                                                 Label="Equipo" Clearable="true" />
-                            </MudItem>
-                            <MudItem xs="12" md="3">
-                                @* El legacy guarda UTILIZADO como SI/NO, no como bool. *@
-                                <MudSelect T="string?" @bind-Value="linea.Utilizado" Label="Utilizado" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                                    <MudSelectItem T="string?" Value="@("SI")">SI</MudSelectItem>
-                                    <MudSelectItem T="string?" Value="@("NO")">NO</MudSelectItem>
-                                </MudSelect>
-                            </MudItem>
-                        </MudGrid>
-                    </MudPaper>
-                }
+                                               OnClick="@(() => QuitarEquipo(context))" aria-label="Quitar equipo" />
+                            </div>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
                 @if (Modelo.Equipos.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Class="mud-text-secondary pa-4">Sin equipos. La plantilla requiere al menos uno.</MudText>
@@ -256,6 +191,9 @@
 
     [Inject]
     private CatalogoService Catalogos { get; set; } = null!;
+
+    [Inject]
+    private IDialogService DialogService { get; set; } = null!;
 
     // Una sola fuente: vvClientes, vvTecnicos, vvArticulos, vvTipoServicios y las unidades
     // derivadas de vvArticulos.UNIDAD_VENTA (D-24). No se cargan copias locales: guardar un
@@ -300,7 +238,7 @@
     {
         if (string.IsNullOrWhiteSpace(codigo))
         {
-            return string.Empty;
+            return "-";
         }
 
         var texto = codigo.Trim();
@@ -309,45 +247,220 @@
         return opcion is null ? $"Código heredado: {texto}" : TextoOpcion(opcion);
     }
 
-    private void AgregarDetalle() => Modelo.Detalles.Add(new PlantillaDetalleModel
+    /// <summary>
+    /// El consecutivo que sigue al mayor de los existentes. <c>Count + 1</c> repetía número al
+    /// borrar una línea intermedia; aquí nunca hay dos filas con la misma etiqueta mientras se edita.
+    /// </summary>
+    private static int SiguienteConsecutivo(IEnumerable<int> consecutivos)
     {
-        Consecutivo = Modelo.Detalles.Count + 1,
-        Cantidad = 1,
-        CostoTotal = 0
-    });
-
-    private void AgregarServicio() => Modelo.Servicios.Add(new PlantillaServicioModel
-    {
-        Consecutivo = Modelo.Servicios.Count + 1
-    });
-
-    private void AgregarEquipo() => Modelo.Equipos.Add(new PlantillaEquipoModel
-    {
-        Consecutivo = Modelo.Equipos.Count + 1,
-        Utilizado = "SI"
-    });
-
-    private void AlCambiarProducto(PlantillaDetalleModel linea, string? codigoArticulo)
-    {
-        linea.CodigoArticulo = codigoArticulo;
-        // vvArticulos es la única fuente: descripción, UNIDAD_VENTA y COSTO_UNITARIO. El código
-        // heredado que ya no esté activo no se encuentra acá y se deja como venía (H-04/D-24).
-        var articulo = _opciones.Articulos.FirstOrDefault(a =>
-            string.Equals(a.Codigo, codigoArticulo, StringComparison.OrdinalIgnoreCase));
-        if (articulo is null)
-        {
-            return;
-        }
-
-        linea.DescripArticulo = articulo.Descripcion;
-        linea.Umedida = articulo.UnidadMedida;
-        linea.CostoUnitario = articulo.Costo;
-        Recalcular(linea);
+        var numeros = consecutivos.ToList();
+        return numeros.Count == 0 ? 1 : numeros.Max() + 1;
     }
 
-    /// <summary>COSTO_TOTAL se calcula igual que en el WinForms: CANTIDAD × COSTO_UNITARIO.</summary>
-    private static void Recalcular(PlantillaDetalleModel linea)
-        => linea.CostoTotal = (linea.Cantidad ?? 0) * (linea.CostoUnitario ?? 0);
+    /// <summary>
+    /// MudTable no siempre se da cuenta de un Insert/Remove sobre la misma instancia de la lista.
+    /// Se reasigna la lista para que la tabla se redibuje después de cada cambio.
+    /// </summary>
+    private void Refrescar()
+    {
+        Modelo.Detalles = [.. Modelo.Detalles];
+        Modelo.Servicios = [.. Modelo.Servicios];
+        Modelo.Equipos = [.. Modelo.Equipos];
+    }
+
+    // ── Productos ────────────────────────────────────────────────────────────────────────
+
+    private async Task AgregarProducto()
+    {
+        var modelo = new PlantillaDetalleModel
+        {
+            Consecutivo = SiguienteConsecutivo(Modelo.Detalles.Select(d => d.Consecutivo)),
+            Cantidad = 1,
+            CostoTotal = 0
+        };
+
+        if (await EditarLinea(modelo, esNuevo: true, titulo: "Agregar producto"))
+        {
+            // La línea nueva se pone arriba, no al final de la tabla: es lo que se acaba de armar
+            // y queda a la vista sin tener que desplazarse. La API renumera por posición al guardar.
+            Modelo.Detalles.Insert(0, modelo);
+            Refrescar();
+        }
+    }
+
+    private void QuitarProducto(PlantillaDetalleModel linea)
+    {
+        Modelo.Detalles.Remove(linea);
+        Refrescar();
+    }
+
+    private async Task EditarProducto(PlantillaDetalleModel linea)
+    {
+        var copia = Copiar(linea);
+        if (await EditarLinea(copia, esNuevo: false, titulo: "Editar producto"))
+        {
+            Modelo.Detalles[Modelo.Detalles.IndexOf(linea)] = copia;
+            Refrescar();
+        }
+    }
+
+    private async Task<bool> EditarLinea(PlantillaDetalleModel modelo, bool esNuevo, string titulo)
+    {
+        var parametros = new DialogParameters<ProductoPlantillaDialogo>
+        {
+            { d => d.Modelo, modelo },
+            { d => d.Opciones, _opciones },
+            { d => d.EsEdicion, !esNuevo }
+        };
+        var opciones = new DialogOptions
+        {
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true,
+            CloseButton = true
+        };
+
+        var dialogo = await DialogService.ShowAsync<ProductoPlantillaDialogo>(titulo, parametros, opciones);
+        var resultado = await dialogo.Result;
+        return !resultado.Canceled && resultado.Data is PlantillaDetalleModel;
+    }
+
+    private static PlantillaDetalleModel Copiar(PlantillaDetalleModel linea) => new()
+    {
+        Plantilla = linea.Plantilla,
+        Consecutivo = linea.Consecutivo,
+        CodigoArticulo = linea.CodigoArticulo,
+        DescripArticulo = linea.DescripArticulo,
+        TipoPlaga = linea.TipoPlaga,
+        LugarTratar = linea.LugarTratar,
+        Area = linea.Area,
+        Concentracion = linea.Concentracion,
+        CodigoDosificacion = linea.CodigoDosificacion,
+        MetodoAplicacion = linea.MetodoAplicacion,
+        Cantidad = linea.Cantidad,
+        Umedida = linea.Umedida,
+        CostoUnitario = linea.CostoUnitario,
+        CostoTotal = linea.CostoTotal,
+        MaximoPermitido = linea.MaximoPermitido
+    };
+
+    // ── Servicios ────────────────────────────────────────────────────────────────────────
+
+    private async Task AgregarServicio()
+    {
+        var modelo = new PlantillaServicioModel
+        {
+            Consecutivo = SiguienteConsecutivo(Modelo.Servicios.Select(s => s.Consecutivo))
+        };
+
+        if (await EditarLinea(modelo, esNuevo: true, titulo: "Agregar servicio"))
+        {
+            Modelo.Servicios.Insert(0, modelo);
+            Refrescar();
+        }
+    }
+
+    private void QuitarServicio(PlantillaServicioModel linea)
+    {
+        Modelo.Servicios.Remove(linea);
+        Refrescar();
+    }
+
+    private async Task EditarServicio(PlantillaServicioModel linea)
+    {
+        var copia = new PlantillaServicioModel
+        {
+            Plantilla = linea.Plantilla,
+            Consecutivo = linea.Consecutivo,
+            CodigoServicio = linea.CodigoServicio,
+            CodigoFrecuencia = linea.CodigoFrecuencia
+        };
+
+        if (await EditarLinea(copia, esNuevo: false, titulo: "Editar servicio"))
+        {
+            Modelo.Servicios[Modelo.Servicios.IndexOf(linea)] = copia;
+            Refrescar();
+        }
+    }
+
+    private async Task<bool> EditarLinea(PlantillaServicioModel modelo, bool esNuevo, string titulo)
+    {
+        var parametros = new DialogParameters<ServicioPlantillaDialogo>
+        {
+            { d => d.Modelo, modelo },
+            { d => d.Opciones, _opciones },
+            { d => d.EsEdicion, !esNuevo }
+        };
+        var opciones = new DialogOptions
+        {
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true,
+            CloseButton = true
+        };
+
+        var dialogo = await DialogService.ShowAsync<ServicioPlantillaDialogo>(titulo, parametros, opciones);
+        var resultado = await dialogo.Result;
+        return !resultado.Canceled && resultado.Data is PlantillaServicioModel;
+    }
+
+    // ── Equipos ──────────────────────────────────────────────────────────────────────────
+
+    private async Task AgregarEquipo()
+    {
+        var modelo = new PlantillaEquipoModel
+        {
+            Consecutivo = SiguienteConsecutivo(Modelo.Equipos.Select(e => e.Consecutivo)),
+            Utilizado = "SI"
+        };
+
+        if (await EditarLinea(modelo, esNuevo: true, titulo: "Agregar equipo"))
+        {
+            Modelo.Equipos.Insert(0, modelo);
+            Refrescar();
+        }
+    }
+
+    private void QuitarEquipo(PlantillaEquipoModel linea)
+    {
+        Modelo.Equipos.Remove(linea);
+        Refrescar();
+    }
+
+    private async Task EditarEquipo(PlantillaEquipoModel linea)
+    {
+        var copia = new PlantillaEquipoModel
+        {
+            Plantilla = linea.Plantilla,
+            Consecutivo = linea.Consecutivo,
+            CodigoEquipo = linea.CodigoEquipo,
+            Utilizado = linea.Utilizado
+        };
+
+        if (await EditarLinea(copia, esNuevo: false, titulo: "Editar equipo"))
+        {
+            Modelo.Equipos[Modelo.Equipos.IndexOf(linea)] = copia;
+            Refrescar();
+        }
+    }
+
+    private async Task<bool> EditarLinea(PlantillaEquipoModel modelo, bool esNuevo, string titulo)
+    {
+        var parametros = new DialogParameters<EquipoPlantillaDialogo>
+        {
+            { d => d.Modelo, modelo },
+            { d => d.Opciones, _opciones },
+            { d => d.EsEdicion, !esNuevo }
+        };
+        var opciones = new DialogOptions
+        {
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true,
+            CloseButton = true
+        };
+
+        var dialogo = await DialogService.ShowAsync<EquipoPlantillaDialogo>(titulo, parametros, opciones);
+        var resultado = await dialogo.Result;
+        return !resultado.Canceled && resultado.Data is PlantillaEquipoModel;
+    }
 
     private void Aceptar() => Dialogo.Close(DialogResult.Ok(Modelo));
 
