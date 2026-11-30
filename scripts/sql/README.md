@@ -44,6 +44,20 @@ EXEC dbo.SINCO_SINCRONIZAR_TIPO_CAMBIO @SoloUltimo = @SoloUltimo,
 Ambos se ejecutan con `ILectorSql` (la misma conexión de la plataforma), sin
 credenciales nuevas y sin tocar `int.ErpConexion.ContrasenaCifrada`.
 
+Endpoints de la API:
+
+- `GET /api/catalogos/tipos-cambio/softland` → filas de la vista.
+- `POST /api/catalogos/tipos-cambio/sincronizar?soloUltimo=true` → SP
+  (`CATALOGOS.EDITAR`). Usar `soloUltimo=false` solo para la carga inicial del
+  histórico.
+
+Si la vista o el SP no existen, responden `503 SINCRONIZACION_NO_DISPONIBLE`
+con el mensaje de qué scripts ejecutar. El alta y la edición manual
+(`POST`/`PUT /api/catalogos/tipos-cambio`) y el modal de la UI se retiraron:
+Softland es la única fuente. Si no hay tipo de cambio para calcular,
+`/api/cotizaciones/calcular` devuelve `422 CALCULO_INVALIDO` con la acción a
+tomar, en vez de un `500`.
+
 ## Permisos
 
 La vista lee otra base. Si `cross db ownership chaining` está desactivado

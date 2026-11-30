@@ -1,20 +1,41 @@
+using System.Globalization;
+
 using Microsoft.EntityFrameworkCore;
 using Orkin.Cotizador.Core.Domain.Entidades;
+using Orkin.Cotizador.Core.Domain.MotorCalculo;
 using Orkin.Cotizador.Core.Infrastructure.Persistence;
 
 namespace Orkin.Cotizador.Core.Application.Catalogos;
 
 /// <summary>
-/// CRUD de tipos de cambio. El motor usa el último valor con fecha ≤ a la cotización y, si no
-/// hay ninguno tan antiguo, el último registrado (cuya fecha se devuelve para avisar en la UI).
+/// Tipos de cambio de la plataforma. El único origen es Softland: la vista
+/// <c>dbo.vvTipoCambioSoftland</c> se lee para mostrar y el SP
+/// <c>dbo.SINCO_SINCRONIZAR_TIPO_CAMBIO</c> materializa <c>dbo.TipoCambio</c>. No hay alta ni
+/// edición manual (D-24 y decisión de fuente única).
+/// <para>El motor usa el último valor con fecha ≤ a la cotización y, si no hay ninguno tan
+/// antiguo, el último registrado (cuya fecha se devuelve para avisar en la UI).</para>
 /// </summary>
 public sealed class TipoCambioService
 {
-    private readonly CotizadorDbContext _contexto;
+    private const string ConsultaSoftland =
+        "SELECT CodigoTipoCambio, DescripcionTipoCambio, Fecha, Valor, CodigoExterno, " +
+        "UsuarioSoftland, RowPointerSoftland FROM dbo.vvTipoCambioSoftland ORDER BY Fecha DESC";
 
-    public TipoCambioService(CotizadorDbContext contexto)
+    private const string EjecutarSincronizacion =
+        "EXEC dbo.SINCO_SINCRONIZAR_TIPO_CAMBIO @SoloUltimo, @ErpConexionId";
+
+    private const string ObjetosFaltantes =
+        "La vista dbo.vvTipoCambioSoftland o el SP dbo.SINCO_SINCRONIZAR_TIPO_CAMBIO no existen " +
+        "en la base de plataforma. Ejecute los scripts de scripts/sql/ en ese orden antes de " +
+        "sincronizar.";
+
+    private readonly CotizadorDbContext _contexto;
+    private readonly ILectorSql _lector;
+
+    public TipoCambioService(CotizadorDbContext contexto, ILectorSql lector)
     {
         _contexto = contexto;
+        _lector = lector;
     }
 
     public async Task<IReadOnlyList<TipoCambio>> ListarAsync(
@@ -41,81 +62,67 @@ public sealed class TipoCambioService
             .Include(t => t.Fuente)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
-    public async Task<TipoCambio> CrearAsync(
-        DateOnly fecha,
-        decimal valor,
-        byte fuenteId,
+    /// <summary>
+    /// Histórico de Softland tal como está en la vista. Se muestra en pantalla antes y después de
+    /// sincronizar; no escribe nada en el ERP.
+    /// </summary>
+    public async Task<IReadOnlyList<TipoCambioSoftland>> ListarSoftlandAsync(
         CancellationToken cancellationToken = default)
     {
-        if (valor <= 0)
+        try
         {
-            throw new ArgumentOutOfRangeException(nameof(valor), "El tipo de cambio debe ser mayor que cero.");
+            var filas = await _lector.ConsultarAsync(ConsultaSoftland, cancellationToken);
+
+            return filas.Select(f => new TipoCambioSoftland(
+                Texto(f, "CodigoTipoCambio") ?? string.Empty,
+                Texto(f, "DescripcionTipoCambio"),
+                Fecha(f, "Fecha"),
+                Numero(f, "Valor"),
+                Texto(f, "CodigoExterno"),
+                Texto(f, "UsuarioSoftland"),
+                Texto(f, "RowPointerSoftland"))).ToList();
         }
-
-        if (!await _contexto.FuenteTipoCambioCatalogo.AnyAsync(f => f.Id == fuenteId, cancellationToken))
+        catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number is 208 or 2812)
         {
-            throw new InvalidOperationException("La fuente de tipo de cambio no existe.");
+            // 208 = invalid object name, 2812 = stored procedure not found. Los dos significan
+            // "no corrieron los scripts", y eso tiene una instrucción concreta para el administrador.
+            throw new SincronizacionTipoCambioException(ObjetosFaltantes);
         }
-
-        if (await _contexto.TipoCambio.AnyAsync(t => t.Fecha == fecha, cancellationToken))
-        {
-            throw new InvalidOperationException($"Ya existe un tipo de cambio para la fecha {fecha:yyyy-MM-dd}.");
-        }
-
-        var entidad = new TipoCambio
-        {
-            Id = Guid.NewGuid(),
-            Fecha = fecha,
-            Valor = valor,
-            FuenteId = fuenteId,
-            OrigenDatoId = (byte)OrigenDatoCatalogoSeed.Manual,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-
-        _contexto.TipoCambio.Add(entidad);
-        await _contexto.SaveChangesAsync(cancellationToken);
-
-        return entidad;
     }
 
-    public async Task<TipoCambio> ActualizarAsync(
-        Guid id,
-        DateOnly fecha,
-        decimal valor,
-        byte fuenteId,
-        bool esActivo,
+    /// <summary>
+    /// Ejecuta el SP en la base de plataforma. <paramref name="soloUltimo"/> = <c>true</c> es la
+    /// operación de todos los días; <c>false</c> carga el histórico completo, necesario la primera
+    /// vez para que el motor pueda cotizar fechas anteriores a la última tasa.
+    /// </summary>
+    public async Task<ResultadoSincronizacionTipoCambio> SincronizarAsync(
+        bool soloUltimo = true,
+        Guid? erpConexionId = null,
         CancellationToken cancellationToken = default)
     {
-        if (valor <= 0)
+        try
         {
-            throw new ArgumentOutOfRangeException(nameof(valor), "El tipo de cambio debe ser mayor que cero.");
+            var filas = await _lector.ConsultarAsync(
+                EjecutarSincronizacion,
+                cancellationToken,
+                ("@SoloUltimo", soloUltimo),
+                ("@ErpConexionId", erpConexionId));
+
+            var fila = filas.Count > 0
+                ? filas[0]
+                : new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+
+            return new ResultadoSincronizacionTipoCambio(
+                Entero(fila, "Insertados"),
+                Entero(fila, "Actualizados"),
+                Entero(fila, "Omitidos"),
+                FechaNula(fila, "UltimaFecha"),
+                NumeroNulo(fila, "UltimoValor"));
         }
-
-        var entidad = await _contexto.TipoCambio
-            .FirstOrDefaultAsync(t => t.Id == id, cancellationToken)
-            ?? throw new InvalidOperationException($"No existe el tipo de cambio '{id}'.");
-
-        if (await _contexto.TipoCambio.AnyAsync(t => t.Fecha == fecha && t.Id != id, cancellationToken))
+        catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number is 208 or 2812)
         {
-            throw new InvalidOperationException($"Ya existe un tipo de cambio para la fecha {fecha:yyyy-MM-dd}.");
+            throw new SincronizacionTipoCambioException(ObjetosFaltantes);
         }
-
-        if (!await _contexto.FuenteTipoCambioCatalogo.AnyAsync(f => f.Id == fuenteId, cancellationToken))
-        {
-            throw new InvalidOperationException("La fuente de tipo de cambio no existe.");
-        }
-
-        entidad.Fecha = fecha;
-        entidad.Valor = valor;
-        entidad.FuenteId = fuenteId;
-        entidad.IsActive = esActivo;
-        entidad.UpdatedAt = DateTime.UtcNow;
-
-        await _contexto.SaveChangesAsync(cancellationToken);
-
-        return entidad;
     }
 
     /// <summary>
@@ -150,13 +157,57 @@ public sealed class TipoCambioService
 
     /// <summary>
     /// Obtiene el tipo de cambio vigente y devuelve sus datos esenciales como tupla.
+    /// <para>Si no hay ninguno, es un error de negocio y no un fallo técnico: el middleware lo
+    /// traduce a <c>CALCULO_INVALIDO</c> (422) con la acción que debe tomar quien cotiza.</para>
     /// </summary>
     public async Task<(Guid Id, decimal Valor, DateOnly Fecha)> ObtenerAsync(
         DateOnly fecha,
         CancellationToken cancellationToken = default)
     {
         var tc = await ObtenerVigenteAsync(fecha, cancellationToken)
-            ?? throw new InvalidOperationException($"No hay tipo de cambio vigente para {fecha:yyyy-MM-dd}.");
+            ?? throw new CalculoInvalidoException(
+                $"No hay tipo de cambio registrado para calcular la cotización del {fecha:yyyy-MM-dd}. " +
+                "Sincronice el tipo de cambio desde Softland en Catálogos > Tipos de cambio.",
+                "TIPO_CAMBIO_NO_ENCONTRADO");
+
         return (tc.Id, tc.Valor, tc.Fecha);
     }
+
+    // Los valores vienen de un DbDataReader, así que el tipo CLR exacto depende del proveedor.
+    // Convertir con CultureInfo.InvariantCulture evita que un servidor con configuración
+    // regional distinta cambie el separador decimal de la tasa.
+    private static string? Texto(Dictionary<string, object?> fila, string columna)
+        => fila.TryGetValue(columna, out var valor) ? valor?.ToString() : null;
+
+    private static DateOnly Fecha(Dictionary<string, object?> fila, string columna)
+        => DateOnly.FromDateTime(Convert.ToDateTime(
+            fila.TryGetValue(columna, out var valor) ? valor : null, CultureInfo.InvariantCulture));
+
+    private static DateOnly? FechaNula(Dictionary<string, object?> fila, string columna)
+    {
+        if (!fila.TryGetValue(columna, out var valor) || valor is null)
+        {
+            return null;
+        }
+
+        return DateOnly.FromDateTime(Convert.ToDateTime(valor, CultureInfo.InvariantCulture));
+    }
+
+    private static decimal Numero(Dictionary<string, object?> fila, string columna)
+        => Convert.ToDecimal(
+            fila.TryGetValue(columna, out var valor) ? valor : null, CultureInfo.InvariantCulture);
+
+    private static decimal? NumeroNulo(Dictionary<string, object?> fila, string columna)
+    {
+        if (!fila.TryGetValue(columna, out var valor) || valor is null)
+        {
+            return null;
+        }
+
+        return Convert.ToDecimal(valor, CultureInfo.InvariantCulture);
+    }
+
+    private static int Entero(Dictionary<string, object?> fila, string columna)
+        => Convert.ToInt32(
+            fila.TryGetValue(columna, out var valor) ? valor : 0, CultureInfo.InvariantCulture);
 }
