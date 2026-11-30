@@ -25,6 +25,7 @@ namespace Orkin.Cotizador.Core.Application.Notificaciones;
 public sealed class AprobacionNotificacionService : IAprobacionNotificacionService
 {
     private const string PermisoPlantilla = "PLANTILLAS.APROBAR";
+    private const string PermisoDesbloqueoPlantilla = "PLANTILLAS.DESBLOQUEAR";
     private const string PermisoRequisa = "REQUISAS.DESBLOQUEAR";
 
     private readonly CotizadorDbContext _contexto;
@@ -170,6 +171,69 @@ public sealed class AprobacionNotificacionService : IAprobacionNotificacionServi
     }
 
     /// <inheritdoc />
+    public async Task<SolicitudAprobacionResultado> SolicitarDesbloqueoPlantillaAsync(
+        long plantillaId,
+        CancellationToken cancellationToken = default)
+    {
+        var plantilla = await _plantillas.ObtenerAsync(plantillaId, cancellationToken)
+            ?? throw new KeyNotFoundException($"No existe la plantilla {plantillaId}.");
+
+        if (!plantilla.Estado.Bloqueada)
+        {
+            throw new InvalidOperationException(
+                "La plantilla no está bloqueada; no hay desbloqueo que autorizar.");
+        }
+
+        var solicitante = await SolicitanteActualAsync(cancellationToken)
+            ?? throw new InvalidOperationException(
+                "Su usuario no tiene correo registrado; no se puede enviar la confirmación.");
+
+        var aprobadores = await AprobadoresAsync(PermisoDesbloqueoPlantilla, cancellationToken);
+        if (aprobadores.Count == 0)
+        {
+            return new SolicitudAprobacionResultado(0, [],
+                $"No hay usuarios activos con el permiso {PermisoDesbloqueoPlantilla}.");
+        }
+
+        var resumen = string.Join(" · ", new[]
+        {
+            plantilla.ClienteNombre,
+            plantilla.Cabecera.Locacion,
+            plantilla.Cabecera.DescripTrabajo
+        }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        var registro = plantillaId.ToString(CultureInfo.InvariantCulture);
+        var asunto = $"Solicitud de token para desbloquear plantilla {registro}";
+        var enviados = 0;
+
+        foreach (var aprobador in aprobadores)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var id = Guid.NewGuid();
+            var cuerpo = PlantillasCorreo.SolicitudAprobacion(
+                AprobacionClave.DesbloqueoPlantilla, registro, resumen,
+                await NombreUsuarioAsync(solicitante.Id, cancellationToken), _opciones.UrlWeb, id);
+
+            var encolada = await _notificaciones.EncolarAsync(new SolicitudNotificacion(
+                TipoCodigo: "SOLICITUD_APROBACION",
+                Destinatario: aprobador,
+                Asunto: asunto,
+                CuerpoHtml: cuerpo,
+                ClaveNegocio: AprobacionClave.Solicitar(
+                    AprobacionClave.DesbloqueoPlantilla, registro, solicitante.Id, id),
+                Id: id), cancellationToken);
+
+            if (encolada.HasValue)
+            {
+                enviados++;
+            }
+        }
+
+        return new SolicitudAprobacionResultado(enviados, aprobadores);
+    }
+
+    /// <inheritdoc />
     public async Task<ResultadoAprobacionPlantilla> AprobarPlantillaAsync(
         Guid notificacionId,
         CancellationToken cancellationToken = default)
@@ -207,6 +271,29 @@ public sealed class AprobacionNotificacionService : IAprobacionNotificacionServi
 
         return new ResultadoAutorizacionRequisa(
             aprobacion.Registro, autorizado.Token, autorizado.ExpiraUtc);
+    }
+
+    /// <inheritdoc />
+    public async Task<ResultadoAutorizacionPlantilla> AutorizarDesbloqueoPlantillaAsync(
+        Guid notificacionId,
+        CancellationToken cancellationToken = default)
+    {
+        var (fila, aprobacion) = await SolicitudParaAccionAsync(
+            notificacionId, AprobacionClave.DesbloqueoPlantilla, cancellationToken);
+
+        if (!long.TryParse(aprobacion.Registro, NumberStyles.None, CultureInfo.InvariantCulture, out var plantillaId))
+        {
+            throw new InvalidOperationException("La notificación no trae una plantilla válida.");
+        }
+
+        var autorizado = await _plantillas.AutorizarDesbloqueoAsync(plantillaId, cancellationToken);
+        await ResolverAsync(fila, aprobacion, token: autorizado.Token, cancellationToken);
+        await ConfirmarAsync(
+            aprobacion, aprobador: await NombreAprobadorAsync(cancellationToken),
+            token: autorizado.Token, expiraUtc: autorizado.ExpiraUtc, cancellationToken);
+
+        return new ResultadoAutorizacionPlantilla(
+            plantillaId, autorizado.Token, autorizado.ExpiraUtc);
     }
 
     /// <summary>
@@ -302,9 +389,7 @@ public sealed class AprobacionNotificacionService : IAprobacionNotificacionServi
             await _notificaciones.EncolarAsync(new SolicitudNotificacion(
                 TipoCodigo: "APROBACION_CONCEDIDA",
                 Destinatario: destino,
-                Asunto: aprobacion.Entidad == AprobacionClave.Plantilla
-                    ? $"Plantilla {aprobacion.Registro} aprobada"
-                    : $"Requisa {aprobacion.Registro} autorizada",
+                Asunto: AsuntoConfirmacion(aprobacion),
                 CuerpoHtml: cuerpo,
                 ClaveNegocio: AprobacionClave.Responder(
                     aprobacion.Entidad, aprobacion.Registro, solicitanteId, id, token),
@@ -317,6 +402,15 @@ public sealed class AprobacionNotificacionService : IAprobacionNotificacionServi
                 destino);
         }
     }
+
+    private static string AsuntoConfirmacion(AprobacionResumen aprobacion)
+        => aprobacion.Entidad switch
+        {
+            AprobacionClave.Plantilla => $"Plantilla {aprobacion.Registro} aprobada",
+            AprobacionClave.DesbloqueoPlantilla =>
+                $"Token para desbloquear plantilla {aprobacion.Registro}",
+            _ => $"Requisa {aprobacion.Registro} autorizada"
+        };
 
     /// <summary>
     /// Correos de los usuarios activos con el permiso vigente, sea directo o por un rol activo. Una

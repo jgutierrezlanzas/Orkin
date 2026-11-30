@@ -53,3 +53,11 @@ public sealed class ResultadoAutorizacionRequisaVista
     public string Token { get; set; } = string.Empty;
     public DateTime ExpiraUtc { get; set; }
 }
+
+/// <summary>Token de un solo uso entregado al autorizar el desbloqueo de una plantilla.</summary>
+public sealed class ResultadoAutorizacionPlantillaVista
+{
+    public long Plantilla { get; set; }
+    public string Token { get; set; } = string.Empty;
+    public DateTime ExpiraUtc { get; set; }
+}

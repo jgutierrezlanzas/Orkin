@@ -156,6 +156,30 @@ public sealed class NotificacionesController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Autoriza el desbloqueo de la plantilla y entrega el token de un solo uso. El mismo token se
+    /// envía por correo al editor que lo pidió y queda visible en su panel de notificaciones.
+    /// </summary>
+    [HttpPost("{id:guid}/autorizar-desbloqueo-plantilla")]
+    [Authorize("PLANTILLAS.DESBLOQUEAR")]
+    public async Task<IResult> AutorizarDesbloqueoPlantilla(Guid id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resultado = await _aprobaciones.AutorizarDesbloqueoPlantillaAsync(id, cancellationToken);
+            return ApiResponse<ResultadoAutorizacionPlantilla>.Ok(resultado,
+                $"Plantilla {resultado.Plantilla} autorizada; el token vence en diez minutos.").AHttp();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return ApiResponse<object>.Error("NO_ENCONTRADO", ex.Message).AHttp();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ApiResponse<object>.Error("DATO_INVALIDO", ex.Message).AHttp();
+        }
+    }
+
     /// <summary>Vuelve a poner en cola un envío fallido. Requiere confirmación en la UI.</summary>
     [HttpPost("{id:guid}/reenviar")]
     [Authorize("NOTIFICACIONES.CONFIGURAR")]

@@ -155,6 +155,13 @@ public sealed class PlantillaService
         return await response.Content.ReadFromJsonAsync<ApiResponse<PlantillaEstadoModel>>();
     }
 
+    /// <summary>Pide un token a los autorizadores; no desbloquea ni emite el token acá.</summary>
+    public async Task<ApiResponse<SolicitudAprobacionResultadoVista>?> SolicitarDesbloqueoAsync(long plantilla)
+    {
+        var respuesta = await _http.PostAsync($"api/plantillas/{plantilla}/solicitar-desbloqueo", content: null);
+        return await respuesta.Content.ReadFromJsonAsync<ApiResponse<SolicitudAprobacionResultadoVista>>();
+    }
+
     public async Task<ApiResponse<AutorizarDesbloqueoPlantillaModel>?> AutorizarDesbloqueoAsync(long plantilla)
     {
         var response = await _http.PostAsJsonAsync(

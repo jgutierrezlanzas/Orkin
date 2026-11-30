@@ -93,6 +93,21 @@
                             </MudChip>
                         </MudTooltip>
                     }
+                    @if (_avisoAbierto.AccionCodigo == "AUTORIZAR_DESBLOQUEO_PLANTILLA" && _puedeDesbloquearPlantilla)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                   OnClick="@(() => AutorizarDesbloqueoPlantillaAsync(_avisoAbierto))">
+                            Autorizar desbloqueo
+                        </MudButton>
+                    }
+                    else if (_avisoAbierto.AccionCodigo == "AUTORIZAR_DESBLOQUEO_PLANTILLA")
+                    {
+                        <MudTooltip Text="Su sesión no trae PLANTILLAS.DESBLOQUEAR. Si asignó el permiso después de entrar, cierre sesión y vuelva a iniciar.">
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">
+                                Sin permiso para autorizar
+                            </MudChip>
+                        </MudTooltip>
+                    }
                     @if (!string.IsNullOrWhiteSpace(_avisoAbierto.RegistroClave))
                     {
                         <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small"
@@ -269,6 +284,19 @@
                                             <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Sin permiso para autorizar</MudChip>
                                         </MudTooltip>
                                     }
+                                    @if (aviso.AccionCodigo == "AUTORIZAR_DESBLOQUEO_PLANTILLA" && _puedeDesbloquearPlantilla)
+                                    {
+                                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                                   OnClick="@(() => AutorizarDesbloqueoPlantillaAsync(aviso))">
+                                            Autorizar
+                                        </MudButton>
+                                    }
+                                    else if (aviso.AccionCodigo == "AUTORIZAR_DESBLOQUEO_PLANTILLA")
+                                    {
+                                        <MudTooltip Text="Su sesión no trae PLANTILLAS.DESBLOQUEAR. Si asignó el permiso después de entrar, cierre sesión y vuelva a iniciar.">
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Sin permiso para autorizar</MudChip>
+                                        </MudTooltip>
+                                    }
                                     @if (!string.IsNullOrWhiteSpace(aviso.Token))
                                     {
                                         <span style="font-family:monospace;font-size:1rem;">@aviso.Token</span>
@@ -307,6 +335,7 @@
     private bool _puedeConfigurar;
     private bool _puedeAprobar;
     private bool _puedeAutorizar;
+    private bool _puedeDesbloquearPlantilla;
     private int _noLeidas;
     private Guid? _abrirId;
     private string? _tokenAutorizado;
@@ -326,6 +355,7 @@
         _puedeConfigurar = estado.User.HasClaim("orkin:permiso", "NOTIFICACIONES.CONFIGURAR");
         _puedeAprobar = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.APROBAR");
         _puedeAutorizar = estado.User.HasClaim("orkin:permiso", "REQUISAS.DESBLOQUEAR");
+        _puedeDesbloquearPlantilla = estado.User.HasClaim("orkin:permiso", "PLANTILLAS.DESBLOQUEAR");
         await CargarAsync();
 
         if (_puedeConfigurar)
@@ -521,6 +551,32 @@
         }
     }
 
+    private async Task AutorizarDesbloqueoPlantillaAsync(NotificacionResumenVista aviso)
+    {
+        var confirmacion = await ConfirmarAsync(
+            "Autorizar desbloqueo de plantilla",
+            $"Se autorizará el desbloqueo de la plantilla {aviso.RegistroClave}. " +
+            "Se generará un token de un solo uso que se enviará por correo al solicitante.");
+        if (!confirmacion) return;
+
+        _cargando = true;
+        try
+        {
+            var resultado = await Servicio.AutorizarDesbloqueoPlantillaAsync(aviso.Id);
+            _tokenAutorizado = resultado.Token;
+            Snackbar.Add($"Plantilla {resultado.Plantilla} autorizada. Token: {resultado.Token}", Severity.Success);
+            await CargarAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo autorizar: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
     private async Task CopiarAsync(string token)
     {
         try
@@ -538,7 +594,9 @@
     {
         "APROBAR_PLANTILLA" => "Aprobación de plantilla pendiente",
         "AUTORIZAR_REQUISA" => "Autorización de requisa pendiente",
+        "AUTORIZAR_DESBLOQUEO_PLANTILLA" => "Solicitud de token de plantilla pendiente",
         "USAR_TOKEN_REQUISA" => "Requisa autorizada · token de un solo uso",
+        "USAR_TOKEN_PLANTILLA" => "Plantilla autorizada · token de un solo uso",
         "VER_PLANTILLA" => "Plantilla aprobada",
         "VER_REQUISA" => "Requisa autorizada",
         _ => "Aviso"

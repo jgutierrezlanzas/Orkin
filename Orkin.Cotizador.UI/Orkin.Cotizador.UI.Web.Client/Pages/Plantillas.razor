@@ -139,7 +139,14 @@
                     }
                     @if (_puedeEditar && context.Bloqueada)
                     {
-                        <MudTooltip Text="Desbloquear con token">
+                        <MudTooltip Text="Pedir token por correo y panel a quien puede autorizar el desbloqueo">
+                            <MudIconButton Icon="@Icons.Material.Filled.Email" Size="Size.Small" Color="Color.Info"
+                                           OnClick="@(() => SolicitarDesbloqueo(context))" aria-label="Solicitar token" />
+                        </MudTooltip>
+                    }
+                    @if (_puedeEditar && context.Bloqueada)
+                    {
+                        <MudTooltip Text="Desbloquear con el token autorizado">
                             <MudIconButton Icon="@Icons.Material.Filled.LockOpen" Size="Size.Small" Color="Color.Warning"
                                            OnClick="@(() => Desbloquear(context))" aria-label="Desbloquear con token" />
                         </MudTooltip>
@@ -468,6 +475,49 @@
             "Token de desbloqueo", parametros,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
         await dialogo.Result;
+    }
+
+    /// <summary>No desbloquea: encola el pedido para quienes tienen PLANTILLAS.DESBLOQUEAR vigente.</summary>
+    private async Task SolicitarDesbloqueo(PlantillaModel plantilla)
+    {
+        var dialogo = await DialogService.ShowAsync<ConfirmarDialogo>(
+            "Solicitar token de desbloqueo",
+            new DialogParameters<ConfirmarDialogo>
+            {
+                { d => d.Titulo, $"Plantilla {plantilla.Plantilla}" },
+                {
+                    d => d.Mensaje,
+                    "Se enviará un correo y una notificación a los autorizadores con permiso vigente. " +
+                    "La plantilla sigue bloqueada hasta que uno de ellos autorice; el token se entregará " +
+                    "por correo y en su panel de notificaciones."
+                }
+            }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+
+        var resultado = await dialogo.Result;
+        if (resultado.Canceled || resultado.Data is not true)
+        {
+            return;
+        }
+
+        try
+        {
+            var respuesta = await ServicioPlantillas.SolicitarDesbloqueoAsync(plantilla.Plantilla);
+            if (respuesta?.Exito == true && respuesta.Datos?.Enviados > 0)
+            {
+                Snackbar.Add(
+                    $"{respuesta.Datos.Enviados} solicitud(es) encolada(s). El token llegará por correo " +
+                    "y al panel de notificaciones cuando el autorizador lo emita.",
+                    Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(respuesta?.Mensaje ?? "No se pudo solicitar el token.", Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo solicitar el token: {ex.Message}", Severity.Error);
+        }
     }
 
     private async Task Desbloquear(PlantillaModel plantilla)
