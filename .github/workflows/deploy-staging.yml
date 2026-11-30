@@ -203,11 +203,13 @@ jobs:
 
           # /health decide si el proceso está vivo; /health/ready decide si
           # puede trabajar. Se verifican por separado a propósito.
-          for intento in $(seq 1 30); do
+          # La primera arrancada aplica migraciones y sincroniza el último tipo de cambio
+          # antes de abrir Kestrel: puede tardar ~2 min. 60 intentos × 2 s = 120 s por sondeo.
+          for intento in $(seq 1 60); do
             if docker exec "$contenedor" curl -fsS http://127.0.0.1:8080/health >/dev/null; then
               break
             fi
-            if [[ "$intento" -eq 30 ]]; then
+            if [[ "$intento" -eq 60 ]]; then
               echo "La API no respondió /health." >&2
               docker logs --tail 100 "$contenedor" >&2
               exit 1
@@ -215,12 +217,12 @@ jobs:
             sleep 2
           done
 
-          for intento in $(seq 1 15); do
+          for intento in $(seq 1 60); do
             if docker exec "$contenedor" curl -fsS http://127.0.0.1:8080/health/ready; then
               echo
               exit 0
             fi
-            if [[ "$intento" -eq 15 ]]; then
+            if [[ "$intento" -eq 60 ]]; then
               echo "La API no respondió /health/ready (base inalcanzada)." >&2
               docker logs --tail 100 "$contenedor" >&2
               exit 1
