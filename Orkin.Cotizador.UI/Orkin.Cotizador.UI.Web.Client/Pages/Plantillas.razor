@@ -25,16 +25,24 @@
 
     <MudPaper Class="pa-4 mb-4" Elevation="1" Outlined="true">
         <MudGrid Spacing="3">
-            <MudItem xs="12" md="5">
+            <MudItem xs="12" md="4">
                 <MudTextField @bind-Value="_texto" Label="Número, cliente, locación o descripción" Variant="Variant.Outlined" Margin="Margin.Dense"
                               Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
             </MudItem>
-            <MudItem xs="12" md="4">
+            <MudItem xs="12" md="3">
                 <MudSelect T="string?" @bind-Value="_cliente" Label="Cliente" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true">
                     @foreach (var cliente in _clientes)
                     {
                         <MudSelectItem T="string?" Value="@cliente.Codigo">@cliente.Descripcion (@cliente.Codigo)</MudSelectItem>
                     }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudSelect T="string?" @bind-Value="_estado" Label="Estado" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true">
+                    <MudSelectItem T="string?" Value="@null">Todos</MudSelectItem>
+                    <MudSelectItem T="string?" Value="@("PENDIENTE")">Pendientes</MudSelectItem>
+                    <MudSelectItem T="string?" Value="@("BLOQUEADA")">Bloqueadas</MudSelectItem>
+                    <MudSelectItem T="string?" Value="@("DESBLOQUEADA")">Desbloqueadas</MudSelectItem>
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" md="2" Class="d-flex align-center">
@@ -141,6 +149,7 @@
     private List<OpcionErpModel> _clientes = [];
     private string? _texto;
     private string? _cliente;
+    private string? _estado;
     private bool _soloActivas = true;
     private bool _cargando;
     private long? _registroABrir;
@@ -204,7 +213,7 @@
         _cargando = true;
         try
         {
-            _plantillas = await ServicioPlantillas.ListarAsync(_texto, _cliente, _soloActivas);
+            _plantillas = await ServicioPlantillas.ListarAsync(_texto, _cliente, _soloActivas, _estado);
         }
         catch (Exception ex)
         {
@@ -336,7 +345,9 @@
             if (respuesta?.Exito == true && respuesta.Datos?.Enviados > 0)
             {
                 Snackbar.Add(
-                    $"{respuesta.Datos.Enviados} aprobador(es) notificado(s) por correo y panel.",
+                    $"{respuesta.Datos.Enviados} solicitud(es) encolada(s) para aprobadores con permiso vigente. " +
+                    "El correo se envía cuando el job procesa la cola; mientras tanto la solicitud " +
+                    "ya se puede atender desde el panel de notificaciones del aprobador.",
                     Severity.Success);
             }
             else

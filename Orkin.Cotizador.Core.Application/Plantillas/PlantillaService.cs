@@ -92,6 +92,11 @@ public sealed class PlantillaService
     private const string AccionDesbloqueoAutorizado = "DESBLOQUEO_AUTORIZADO";
     private const string AccionDesbloqueado = "DESBLOQUEADO";
 
+    // Valores del filtro de estado de la grilla; coinciden con PlantillaEstadoInfo.Estado.
+    private const string EstadoPendiente = "PENDIENTE";
+    private const string EstadoBloqueada = "BLOQUEADA";
+    private const string EstadoDesbloqueada = "DESBLOQUEADA";
+
     /// <summary>
     /// Seis dígitos son cómodos de transcribir, pero solo tienen un millón de combinaciones.
     /// Por eso la vigencia es corta y además hay un tope de intentos. La política la comparte
@@ -112,13 +117,19 @@ public sealed class PlantillaService
 
     // ── Lectura ───────────────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// Listado de la grilla. <paramref name="estado"/> acepta <c>PENDIENTE</c>, <c>BLOQUEADA</c> o
+    /// <c>DESBLOQUEADA</c>; vacío o desconocido significa todos. El filtro se aplica en SQL, igual
+    /// que el de activas, antes de contar las hijas y los estados del rango.
+    /// </summary>
     public async Task<IReadOnlyList<PlantillaResumen>> ListarAsync(
         string? texto = null,
         string? cliente = null,
         bool soloActivas = true,
+        string? estado = null,
         CancellationToken cancellationToken = default)
     {
-        var cabeceras = await Filtrar(texto, cliente, soloActivas, soloAprobadas: false)
+        var cabeceras = await Filtrar(texto, cliente, soloActivas, soloAprobadas: false, estado)
             .OrderBy(p => p.Plantilla)
             .ToListAsync(cancellationToken);
 
@@ -155,18 +166,36 @@ public sealed class PlantillaService
     }
 
     private IQueryable<PlantillaOrdenTrabajo> Filtrar(
-        string? texto, string? cliente, bool soloActivas, bool soloAprobadas)
+        string? texto, string? cliente, bool soloActivas, bool soloAprobadas, string? estado = null)
     {
         var consulta = _contexto.PlantillaOrdenTrabajo.AsNoTracking();
+        var estados = _contexto.PlantillaEstado.AsNoTracking();
 
         if (soloAprobadas)
         {
             // El estado vive en tabla propia (no se le agrega nada a la tabla legacy). EXISTS
             // se traduce a SQL y se aplica antes del COUNT y de la paginación: el total del
             // selector nunca cuenta plantillas pendientes.
-            consulta = consulta.Where(p => _contexto.PlantillaEstado
-                .AsNoTracking()
+            consulta = consulta.Where(p => estados
                 .Any(e => e.Plantilla == p.Plantilla && e.Aprobada));
+        }
+
+        // La columna Estado de la grilla se calcula como Desbloqueada > Aprobada > Pendiente.
+        // El filtro reproduce esa misma precedencia para que la etiqueta y el resultado coincidan.
+        switch (estado?.Trim().ToUpperInvariant())
+        {
+            case EstadoPendiente:
+                consulta = consulta.Where(p => !estados
+                    .Any(e => e.Plantilla == p.Plantilla && (e.Aprobada || e.Desbloqueada)));
+                break;
+            case EstadoBloqueada:
+                consulta = consulta.Where(p => estados
+                    .Any(e => e.Plantilla == p.Plantilla && e.Aprobada && !e.Desbloqueada));
+                break;
+            case EstadoDesbloqueada:
+                consulta = consulta.Where(p => estados
+                    .Any(e => e.Plantilla == p.Plantilla && e.Desbloqueada));
+                break;
         }
 
         if (soloActivas)

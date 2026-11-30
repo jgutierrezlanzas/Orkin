@@ -14,7 +14,7 @@ public sealed class PlantillaService
     }
 
     public async Task<List<PlantillaModel>> ListarAsync(
-        string? texto = null, string? cliente = null, bool soloActivas = true)
+        string? texto = null, string? cliente = null, bool soloActivas = true, string? estado = null)
     {
         var parametros = new List<string>();
 
@@ -29,6 +29,11 @@ public sealed class PlantillaService
         }
 
         parametros.Add($"soloActivas={soloActivas.ToString().ToLowerInvariant()}");
+
+        if (!string.IsNullOrWhiteSpace(estado))
+        {
+            parametros.Add($"estado={Uri.EscapeDataString(estado.Trim().ToUpperInvariant())}");
+        }
 
         var respuesta = await _http.GetFromJsonAsync<ApiResponse<List<PlantillaModel>>>(
             "api/plantillas?" + string.Join('&', parametros));
