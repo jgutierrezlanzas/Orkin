@@ -91,6 +91,22 @@ corregido, porque los permisos viajan en el JWT emitido al login.
 Sin ese grant la vista se crea bien, pero la API recibe
 `The SELECT permission was denied on the object 'TIPO_CAMBIO_HIST'` al consultarla.
 
+## Firmas configurables de los reportes
+
+`03-parametros-firmas-reportes.sql` agrega a `dbo.ParametroGeneral` las cuatro
+claves del grupo «Reportes»:
+
+- `REPORTES.FIRMA_ELABORADO_POR` y `..._CARGO`
+- `REPORTES.FIRMA_ENTREGADO_POR` y `..._CARGO`
+
+Es idempotente y se ejecuta una sola vez en bases que ya existen, porque staging
+y producción arrancan con `RUN_SEED=false` y las filas del seed no se aplican
+solas. Con el valor vacío la API imprime el nombre y el cargo de
+`dbo.vvTipodeDocumentosFirma` (documento `0003`); con un valor configurado lo
+reemplaza. Si el nombre está configurado y el ERP no trae esa firma, la API la
+agrega. El cambio se ve al guardar en Administración porque el controlador
+invalida la caché de parámetros.
+
 ## Precauciones
 
 - La columna de fuente en la tabla se llama `Fuente` (la propiedad C# es

@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 
 using Orkin.Cotizador.Core.Domain.Comun;
+using Orkin.Cotizador.Core.Domain.Sistema;
 using Orkin.Cotizador.Core.Infrastructure.Persistence;
 
 namespace Orkin.Cotizador.Core.Application.Reportes;
@@ -98,6 +99,29 @@ public sealed class ServicioReportes : IReporteService
 {
     private const string FirmaCodigo = "0003";
     private const string FirmaActivo = "SI";
+
+    private const string ParametroFirmaElaboradoPor = "REPORTES.FIRMA_ELABORADO_POR";
+    private const string ParametroFirmaElaboradoPorCargo = "REPORTES.FIRMA_ELABORADO_POR_CARGO";
+    private const string ParametroFirmaEntregadoPor = "REPORTES.FIRMA_ENTREGADO_POR";
+    private const string ParametroFirmaEntregadoPorCargo = "REPORTES.FIRMA_ENTREGADO_POR_CARGO";
+
+    /// <summary>
+    /// Las dos firmas que el negocio puede ajustar desde Administración. <c>Fragmento</c> se busca
+    /// en el cargo del ERP ya normalizado (sin acentos ni mayúsculas), porque el legacy escribe
+    /// «ELABORADO POR» y «ENTREGADOR POR» y no hay un código estable que las identifique.
+    /// </summary>
+    private static readonly (
+        string Nombre,
+        string Cargo,
+        string Fragmento,
+        string CargoPorDefecto,
+        int OrdenPorDefecto)[] FirmasAjustables =
+    [
+        (ParametroFirmaElaboradoPor, ParametroFirmaElaboradoPorCargo,
+            "ELABORAD", "ELABORADO POR", 1),
+        (ParametroFirmaEntregadoPor, ParametroFirmaEntregadoPorCargo,
+            "ENTREGAD", "ENTREGADO POR", 2)
+    ];
 
     private static readonly ReporteParametro DesdeHasta =
         new("desde", "Desde", "fecha", "@Fecha_Inicial");
@@ -323,15 +347,18 @@ public sealed class ServicioReportes : IReporteService
     private readonly ILectorSql _sql;
     private readonly ILogger<ServicioReportes> _logger;
     private readonly IContextoUsuario _usuario;
+    private readonly IParametros _parametros;
 
     public ServicioReportes(
         ILectorSql sql,
         ILogger<ServicioReportes> logger,
-        IContextoUsuario usuario)
+        IContextoUsuario usuario,
+        IParametros parametros)
     {
         _sql = sql;
         _logger = logger;
         _usuario = usuario;
+        _parametros = parametros;
     }
 
     /// <inheritdoc />
@@ -416,11 +443,79 @@ public sealed class ServicioReportes : IReporteService
             ("@Codigo", FirmaCodigo),
             ("@Activo", FirmaActivo));
 
-        return filas.Select(f => new FirmaReporte(
+        var firmas = filas.Select(f => new FirmaReporte(
             Texto(f, "DESCRIPCION"),
             Texto(f, "FIRMAS"),
             int.TryParse(Texto(f, "ORDEN"), out var orden) ? orden : 0))
             .ToList();
+
+        await AjustarFirmasAsync(firmas, cancellationToken);
+
+        return firmas.OrderBy(f => f.Orden).ToList();
+    }
+
+    /// <summary>
+    /// Aplica lo que Administración configuró sobre las firmas del ERP. Un parámetro vacío
+    /// significa «deje la firma como está en Softland»: no se pisa con cadena vacía, porque eso
+    /// borraría el nombre que el legacy sí trae. Si el nombre está configurado y el ERP no tiene
+    /// una firma con ese rol, se agrega: el negocio pidió imprimirla aunque Softland no la tenga.
+    /// </summary>
+    private async Task AjustarFirmasAsync(
+        List<FirmaReporte> firmas,
+        CancellationToken cancellationToken)
+    {
+        foreach (var ajuste in FirmasAjustables)
+        {
+            var nombre = Limpiar(await _parametros.TextoAsync(ajuste.Nombre, cancellationToken));
+            var cargo = Limpiar(await _parametros.TextoAsync(ajuste.Cargo, cancellationToken));
+            if (nombre is null && cargo is null)
+            {
+                continue;
+            }
+
+            var indice = firmas.FindIndex(f =>
+                Normalizar(f.Cargo).Contains(ajuste.Fragmento, StringComparison.Ordinal));
+
+            if (indice >= 0)
+            {
+                var actual = firmas[indice];
+                firmas[indice] = actual with
+                {
+                    Nombre = nombre ?? actual.Nombre,
+                    Cargo = cargo ?? actual.Cargo
+                };
+                continue;
+            }
+
+            if (nombre is not null)
+            {
+                firmas.Add(new FirmaReporte(
+                    nombre, cargo ?? ajuste.CargoPorDefecto, ajuste.OrdenPorDefecto));
+            }
+        }
+    }
+
+    private static string? Limpiar(string? valor) =>
+        string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+
+    /// <summary>
+    /// Mayúsculas y sin acentos. El ERP escribe el rol en el campo <c>FIRMAS</c> y el negocio
+    /// puede renombrarlo («Elaboró», «Entregado por»); la comparación no puede depender de los
+    /// acentos ni del uso de mayúsculas.
+    /// </summary>
+    private static string Normalizar(string texto)
+    {
+        var descompuesto = texto.Normalize(NormalizationForm.FormD);
+        var limpio = new StringBuilder(descompuesto.Length);
+        foreach (var caracter in descompuesto)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(caracter) != UnicodeCategory.NonSpacingMark)
+            {
+                limpio.Append(caracter);
+            }
+        }
+
+        return limpio.ToString().Normalize(NormalizationForm.FormC).ToUpperInvariant();
     }
 
     /// <inheritdoc />
