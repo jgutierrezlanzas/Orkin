@@ -1,9 +1,11 @@
 using System.Text;
+using System.Text.Json;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Orkin.Cotizador.Core.Application.Reportes;
 using Orkin.Cotizador.Core.Domain.Comun;
+using Orkin.Cotizador.Core.Domain.Sistema;
 using Orkin.Cotizador.Core.Infrastructure.Persistence;
 
 namespace Orkin.Cotizador.Tests.Reportes;
@@ -57,8 +59,46 @@ public sealed class ReportesServiceTests
         }
     }
 
-    private static ServicioReportes Crear(LectorPrueba lector) =>
-        new(lector, NullLogger<ServicioReportes>.Instance, new UsuarioPrueba());
+    /// <summary>
+    /// Doble de <see cref="IParametros"/>: solo interesa el texto de las firmas. Los getters
+    /// tipados fallan si alguien los usa aquí, para que una prueba no pase por accidente con un
+    /// valor que el servicio no debería estar leyendo.
+    /// </summary>
+    private sealed class ParametrosPrueba : IParametros
+    {
+        public Dictionary<string, string?> Valores { get; } = [];
+
+        public Task<string?> TextoAsync(string clave, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Valores.TryGetValue(clave, out var valor) ? valor : null);
+
+        public Task<int?> EnteroAsync(string clave, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException(clave);
+
+        public Task<decimal?> DecimalAsync(string clave, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException(clave);
+
+        public Task<bool?> LogicoAsync(string clave, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException(clave);
+
+        public Task<DateOnly?> FechaAsync(string clave, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException(clave);
+
+        public Task<JsonElement?> JsonAsync(string clave, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException(clave);
+
+        public Task<decimal> DecimalRequeridoAsync(
+            string clave, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException(clave);
+
+        public Task InvalidarCacheAsync(
+            string? clave = null, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
+
+    private static ServicioReportes Crear(
+        LectorPrueba lector, ParametrosPrueba? parametros = null) =>
+        new(lector, NullLogger<ServicioReportes>.Instance, new UsuarioPrueba(),
+            parametros ?? new ParametrosPrueba());
 
     [Fact]
     public void Catalogo_tiene_un_reporte_por_sp_y_expone_sus_parametros()
@@ -169,6 +209,60 @@ public sealed class ReportesServiceTests
         Assert.Contains("ACTIVO = @Activo", lector.Sentencias[0], StringComparison.Ordinal);
         Assert.Contains(("@Codigo", (object?)"0003"), lector.Argumentos);
         Assert.Contains(("@Activo", (object?)"SI"), lector.Argumentos);
+    }
+
+    [Fact]
+    public async Task ObtenerFirmasAsync_aplica_nombre_y_cargo_configurados_y_deja_el_resto_del_erp()
+    {
+        var lector = new LectorPrueba();
+        var parametros = new ParametrosPrueba();
+        parametros.Valores["REPORTES.FIRMA_ELABORADO_POR"] = " ANA LOPEZ ";
+        parametros.Valores["REPORTES.FIRMA_ELABORADO_POR_CARGO"] = "";
+        parametros.Valores["REPORTES.FIRMA_ENTREGADO_POR"] = "LUIS PEREZ";
+        parametros.Valores["REPORTES.FIRMA_ENTREGADO_POR_CARGO"] = "JEFE DE BODEGA";
+
+        var firmas = await Crear(lector, parametros)
+            .ObtenerFirmasAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, firmas.Count);
+        Assert.Equal("ANA LOPEZ", firmas[0].Nombre);
+        // El cargo vacío no borra el del ERP: «vacío» significa «deje lo que hay».
+        Assert.Equal("ELABORADO POR", firmas[0].Cargo);
+        Assert.Equal("LUIS PEREZ", firmas[1].Nombre);
+        Assert.Equal("JEFE DE BODEGA", firmas[1].Cargo);
+        Assert.Equal("RECIBIDO POR", firmas[2].Nombre);
+        Assert.Equal("FIRMA CLIENTE", firmas[2].Cargo);
+    }
+
+    [Fact]
+    public async Task ObtenerFirmasAsync_agrega_la_firma_configurada_que_el_erp_no_trae()
+    {
+        var lector = new LectorPrueba();
+        lector.Firmas.RemoveAt(1); // el ERP no tiene la firma de «ENTREGADOR POR»
+        var parametros = new ParametrosPrueba();
+        parametros.Valores["REPORTES.FIRMA_ENTREGADO_POR"] = "LUIS PEREZ";
+        parametros.Valores["REPORTES.FIRMA_ENTREGADO_POR_CARGO"] = "BODEGUERO";
+
+        var firmas = await Crear(lector, parametros)
+            .ObtenerFirmasAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, firmas.Count);
+        Assert.Contains(firmas, f => f.Nombre == "LUIS PEREZ" && f.Cargo == "BODEGUERO");
+    }
+
+    [Fact]
+    public async Task ObtenerFirmasAsync_no_cambia_nada_si_los_parametros_estan_vacios()
+    {
+        var lector = new LectorPrueba();
+        var parametros = new ParametrosPrueba();
+        parametros.Valores["REPORTES.FIRMA_ELABORADO_POR"] = "   ";
+        parametros.Valores["REPORTES.FIRMA_ENTREGADO_POR"] = null;
+
+        var firmas = await Crear(lector, parametros)
+            .ObtenerFirmasAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("RUDY RUIZ", firmas[0].Nombre);
+        Assert.Equal("KARLA VICTOR", firmas[1].Nombre);
     }
 
     [Fact]

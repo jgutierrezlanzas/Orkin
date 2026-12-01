@@ -5,6 +5,7 @@ using Orkin.Cotizador.Api.DTOs;
 using Orkin.Cotizador.Api.Extensions;
 using Orkin.Cotizador.Core.Domain.Comun;
 using Orkin.Cotizador.Core.Domain.Entidades;
+using Orkin.Cotizador.Core.Domain.Sistema;
 using Orkin.Cotizador.Core.Infrastructure.Persistence;
 
 namespace Orkin.Cotizador.Api.Controllers;
@@ -21,10 +22,12 @@ namespace Orkin.Cotizador.Api.Controllers;
 public sealed class ParametrosController : ControllerBase
 {
     private readonly CotizadorDbContext _contexto;
+    private readonly IParametros _parametros;
 
-    public ParametrosController(CotizadorDbContext contexto)
+    public ParametrosController(CotizadorDbContext contexto, IParametros parametros)
     {
         _contexto = contexto;
+        _parametros = parametros;
     }
 
     [HttpGet]
@@ -100,6 +103,11 @@ public sealed class ParametrosController : ControllerBase
 
         parametro.UpdatedAt = DateTime.UtcNow;
         await _contexto.SaveChangesAsync(cancellationToken);
+
+        // El servicio de parámetros cachea la tabla en un singleton. Sin esta invalidación el
+        // cambio se guarda pero el resto de la aplicación sigue viendo el valor anterior hasta
+        // reiniciar, y la pantalla de Administración diría «guardado» sobre un valor que no rige.
+        await _parametros.InvalidarCacheAsync(parametro.Nombre, cancellationToken);
 
         return ApiResponse<ParametroResponse>.Ok(new ParametroResponse(
             parametro.Id, parametro.Nombre, parametro.Descripcion, parametro.Valor,
