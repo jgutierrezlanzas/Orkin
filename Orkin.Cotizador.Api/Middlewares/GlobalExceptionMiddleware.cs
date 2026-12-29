@@ -169,6 +169,22 @@ public sealed class GlobalExceptionMiddleware
             DbUpdateException actualizacion when EsViolacionDeRestriccion(actualizacion) =>
                 ("DATO_INVALIDO", "Los datos no cumplen una regla del modelo de negocio."),
 
+            // El servidor de datos no puede aceptar más escrituras: log lleno (9002) o archivo de
+            // datos lleno (1105). No lo causó quien está en la pantalla, pero cada operación que
+            // intente guardar va a fallar hasta que alguien libere espacio, y conviene que cada
+            // 500 diga exactamente eso y no "no se pudo guardar". El detalle va al log.
+            DbUpdateException actualizacion when EsEspacioAgotado(actualizacion) =>
+                ("ALMACENAMIENTO_LLENO",
+                    "La base de datos no puede registrar más cambios porque se agotó su " +
+                    "espacio. Avise al administrador del sistema."),
+
+            // Nadie pudo completar la operación porque dos procesos se bloquearon mutuamente.
+            // Reintentar casi siempre funciona; decirlo ahorra la espera de un aviso.
+            DbUpdateException actualizacion when EsDeadlock(actualizacion) =>
+                ("CONCURRENCIA",
+                    "La operación quedó bloqueada con otra en el servidor y fue cancelada. " +
+                    "Intente de nuevo en unos segundos."),
+
             DbUpdateException =>
                 ("ERROR_DE_BASE",
                     "No se pudo guardar el registro. Si el problema persiste, avise al administrador."),
@@ -204,6 +220,30 @@ public sealed class GlobalExceptionMiddleware
     private static bool EsViolacionDeRestriccion(DbUpdateException ex) => ex.InnerException switch
     {
         Microsoft.Data.SqlClient.SqlException sql => sql.Number is 2601 or 2627 or 547,
+        _ => false
+    };
+
+    /// <summary>
+    /// Detecta que el servidor de datos se quedó sin espacio: log lleno (<c>9002</c>, el caso del
+    /// «LOG_BACKUP») o archivo de datos lleno (<c>1105</c>). Es el mismo error de base de verdad
+    /// que los demás, pero con una consecuencia que el usuario debe saber reportar tal cual:
+    /// mientras nadie libere espacio, <b>toda</b> escritura de la aplicación falla.
+    /// <para>Se mira el número de error, como en <see cref="EsViolacionDeRestriccion"/>, y no el
+    /// texto: el mensaje de SQL Server depende del idioma del servidor.</para>
+    /// </summary>
+    private static bool EsEspacioAgotado(DbUpdateException ex) => ex.InnerException switch
+    {
+        Microsoft.Data.SqlClient.SqlException sql => sql.Number is 9002 or 1105,
+        _ => false
+    };
+
+    /// <summary>
+    /// Víctima de un deadlock (<c>1205</c>). SQL Server cancela a uno de los procesos y le toca
+    /// precisamente a la petición del usuario, que no hizo nada mal: reintentar es lo correcto.
+    /// </summary>
+    private static bool EsDeadlock(DbUpdateException ex) => ex.InnerException switch
+    {
+        Microsoft.Data.SqlClient.SqlException sql => sql.Number is 1205,
         _ => false
     };
 }
