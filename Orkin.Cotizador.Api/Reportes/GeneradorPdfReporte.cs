@@ -180,7 +180,8 @@ public sealed class GeneradorPdfReporte
                 {
                     fila.RelativeItem().Column(izq =>
                     {
-                        izq.Item().Text("World's Best").FontSize(16).Italic().FontColor(RojoCorporativo).Bold();
+                        izq.Item().AlignCenter().Width(110).Image("LogoOrkin.png").FitArea();
+                        izq.Item().Text("World's Best").FontSize(10).Italic().FontColor(RojoCorporativo).Bold();
                         izq.Item().PaddingTop(8).Text(t =>
                         {
                             t.Span("CLIENTE       : ").SemiBold();
@@ -196,16 +197,17 @@ public sealed class GeneradorPdfReporte
                         });
                         izq.Item().Text(t => { t.Span("SERVICIO    : ").SemiBold(); t.Span($"({servicio} - {nombreServicio} )"); });
                     });
+                    fila.RelativeItem().AlignMiddle().AlignCenter().Text("Orden De Trabajo").FontSize(18).Bold();
                     fila.ConstantItem(170).Column(der =>
                     {
-                        der.Item().AlignRight().Text("Orden De Trabajo").FontSize(16).Bold();
-                        der.Item().PaddingTop(4).AlignRight().Text(t =>
+                        der.Item().AlignRight().Border(1).BorderColor(Colors.Black).PaddingHorizontal(8).PaddingVertical(2).Text(t =>
                         {
-                            t.Span("Número:  ").SemiBold();
-                            t.Span(numero).FontSize(11);
+                            t.Span("Número:  ").SemiBold().FontSize(8);
+                            t.Span(numero).FontSize(11).Bold().FontColor(RojoCorporativo);
                         });
-                        der.Item().PaddingTop(10).AlignRight().Text(t => { t.Span("Fecha:  ").SemiBold(); t.Span(fecha); });
-                        der.Item().AlignRight().Text(t => { t.Span("Hora  :  ").SemiBold(); t.Span(hora); });
+
+                        der.Item().PaddingTop(16).AlignRight().Text(t => { t.Span("Fecha:  ").SemiBold(); t.Span(fecha).FontColor(RojoCorporativo); });
+                        der.Item().AlignRight().Text(t => { t.Span("Hora  :  ").SemiBold(); t.Span(hora).FontColor(RojoCorporativo); });
                     });
                 });
 
