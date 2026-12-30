@@ -180,14 +180,25 @@ public sealed class GeneradorPdfReporte
                 {
                     fila.RelativeItem().Column(izq =>
                     {
-                        var rutaLogo = Path.Combine(AppContext.BaseDirectory, "Resources", "LogoOrkin.png");
-                        if (File.Exists(rutaLogo))
+                        // Bloque del logo + World's Best centrado exactamente debajo del logo
+                        izq.Item().Row(logoRow =>
                         {
-                            var logoBytes = File.ReadAllBytes(rutaLogo);
-                            izq.Item().AlignCenter().Width(110).Image(logoBytes).FitArea();
-                        }
+                            logoRow.ConstantItem(120).Column(logoCol =>
+                            {
+                                var rutaLogo = Path.Combine(AppContext.BaseDirectory, "Resources", "LogoOrkin.png");
+                                if (File.Exists(rutaLogo))
+                                {
+                                    var logoBytes = File.ReadAllBytes(rutaLogo);
+                                    logoCol.Item().AlignCenter().Width(110).Image(logoBytes).FitArea();
+                                }
 
-                        izq.Item().Text("World's Best").FontSize(10).Italic().FontColor(RojoCorporativo).Bold();
+                                logoCol.Item().PaddingTop(2).AlignCenter().Text("World's Best")
+                                    .FontSize(10).Italic().FontColor(RojoCorporativo).Bold();
+                            });
+                            logoRow.RelativeItem(); // relleno para que no ocupe todo el ancho
+                        });
+
+                        // Datos del cliente debajo del logo
                         izq.Item().PaddingTop(8).Text(t =>
                         {
                             t.Span("CLIENTE       : ").SemiBold();
@@ -203,7 +214,12 @@ public sealed class GeneradorPdfReporte
                         });
                         izq.Item().Text(t => { t.Span("SERVICIO    : ").SemiBold(); t.Span($"({servicio} - {nombreServicio} )"); });
                     });
-                    fila.RelativeItem().AlignMiddle().AlignCenter().Text("Orden De Trabajo").FontSize(18).Bold();
+
+                    // 2. COLUMNA CENTRAL: más arriba
+                    fila.RelativeItem().AlignTop().PaddingTop(12).AlignCenter().Text("Orden De Trabajo")
+                        .FontSize(18).Bold();
+
+                    // 3. COLUMNA DERECHA
                     fila.ConstantItem(170).Column(der =>
                     {
                         der.Item().AlignRight().Border(1).BorderColor(Colors.Black).PaddingHorizontal(8).PaddingVertical(2).Text(t =>
