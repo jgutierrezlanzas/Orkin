@@ -180,7 +180,13 @@ public sealed class GeneradorPdfReporte
                 {
                     fila.RelativeItem().Column(izq =>
                     {
-                        izq.Item().AlignCenter().Width(110).Image("LogoOrkin.png").FitArea();
+                        var rutaLogo = Path.Combine(AppContext.BaseDirectory, "Resources", "LogoOrkin.png");
+                        if (File.Exists(rutaLogo))
+                        {
+                            var logoBytes = File.ReadAllBytes(rutaLogo);
+                            izq.Item().AlignCenter().Width(110).Image(logoBytes).FitArea();
+                        }
+
                         izq.Item().Text("World's Best").FontSize(10).Italic().FontColor(RojoCorporativo).Bold();
                         izq.Item().PaddingTop(8).Text(t =>
                         {
