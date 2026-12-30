@@ -19,4 +19,8 @@
     <ProjectReference Include="..\Orkin.Cotizador.UI.Shared\Orkin.Cotizador.UI.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="wwwroot\images\" />
+  </ItemGroup>
+
 </Project>
